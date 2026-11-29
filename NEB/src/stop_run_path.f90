@@ -34,7 +34,7 @@ SUBROUTINE stop_run_path( lflag )
   !
   stdout=iunpath
   !
-  CALL environment_end( )
+  CALL environment_end( 'NEB' )
   !
   CALL clean_pw( .TRUE. )
   !

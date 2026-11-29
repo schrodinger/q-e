@@ -93,14 +93,13 @@ subroutine print_clock_ph
      WRITE( stdout, * )
      call print_clock ('phqscf')
      call print_clock ('solve_linter')
-     call print_clock ('dfpt_kernel')
      call print_clock ('sth_kernel')
      call print_clock ('h_prec')
      call print_clock ('apply_dpot_b')
      call print_clock ('ortho')
      call print_clock ('cgsolve')
      call print_clock ('incdrhoscf')
-     call print_clock ('addusddens_pulay')
+     call print_clock ('addusddens')
      call print_clock ('vpsifft')
      call print_clock ('dv_of_drho')
      call print_clock ('mix_pot')
@@ -116,10 +115,8 @@ subroutine print_clock_ph
 
 #if defined(__MPI)
   call print_clock ('psymdvscf')
-  call print_clock ('psym_dmag')
 #else
   call print_clock ('symdvscf')
-  call print_clock ('sym_dmag')
 #endif
   call print_clock ('newdq')
   call print_clock ('adddvscf')
@@ -145,9 +142,6 @@ subroutine print_clock_ph
   call print_clock ('drhodvus')
 
   call print_clock ('addusddort')
-  call print_clock ('lr_addusddens')
-  call print_clock ('PAW_dsymm')
-  call print_clock ('PAW_dmqsymm')
   WRITE( stdout, * )
   
   IF (lda_plus_u) THEN

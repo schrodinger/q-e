@@ -55,9 +55,10 @@ function(qe_fix_fortran_modules TGT)
     set(targets ${TGT} ${ARGN})
     foreach(tgt IN LISTS targets)
         get_target_property(tgt_type ${tgt} TYPE)
-        # Interface libraries compile no sources, so module-related
-        # properties do not apply to them.
+        # All of the following target modifications make
+        # sense on non-interfaces only
         if(NOT ${tgt_type} STREQUAL "INTERFACE_LIBRARY")
+            get_target_property(tgt_module_dir ${tgt} Fortran_MODULE_DIRECTORY)
             # set module path to tgt_binary_dir/mod
             get_target_property(tgt_binary_dir ${tgt} BINARY_DIR)
             set_target_properties(${tgt}
@@ -66,9 +67,9 @@ function(qe_fix_fortran_modules TGT)
             # make module directory available for clients of TGT 
             target_include_directories(${tgt}
                 PUBLIC
-                    $<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:Fortran>:${tgt_binary_dir}/mod/${TGT}>>
+                    $<BUILD_INTERFACE:${tgt_binary_dir}/mod/${TGT}>
                 INTERFACE
-                    $<INSTALL_INTERFACE:$<$<COMPILE_LANGUAGE:Fortran>:${QE_INSTALL_Fortran_MODULES}/qe/${TGT}>>)
+                    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/qe/${TGT}>)
         endif()
     endforeach()
 endfunction(qe_fix_fortran_modules)
@@ -182,10 +183,6 @@ endfunction(qe_add_executable)
 
 function(qe_add_library LIB)
     add_library(${LIB} ${ARGN})
-    set_target_properties(${LIB} PROPERTIES
-        SOVERSION ${PROJECT_VERSION_MAJOR}
-        VERSION ${PROJECT_VERSION}
-    )
     _qe_add_target(${LIB} ${ARGN})
 endfunction(qe_add_library)
 
@@ -210,17 +207,21 @@ function(qe_install_targets TGT)
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # Windows needs RUNTIME also for libraries
         PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/qe/${TGT})
+    # Retrieving non-whitelisted properties leads to an hard
+    # error, let's skip the following section for interface
+    # targets. See here for details:
+    # https://gitlab.kitware.com/cmake/cmake/issues/17640
     foreach(tgt IN LISTS targets)
         get_target_property(tgt_type ${tgt} TYPE)
-        if(NOT ${tgt_type} STREQUAL "EXECUTABLE")
+        if(NOT ${tgt_type} STREQUAL "INTERFACE_LIBRARY")
             # If the target generates Fortran modules, make sure
             # to install them as well to a proper location
             get_target_property(tgt_module_dir ${tgt} Fortran_MODULE_DIRECTORY)
             if(tgt_module_dir)
                 install(DIRECTORY ${tgt_module_dir}/
-                    DESTINATION ${QE_INSTALL_Fortran_MODULES}/qe/${TGT})
+                    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/qe/${TGT})
             endif()
-        endif()
+        endif()        
     endforeach()
 endfunction(qe_install_targets)
 

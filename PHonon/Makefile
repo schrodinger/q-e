@@ -1,30 +1,28 @@
 # Makefile for PH
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs lrmods
-include ../install/tldeps
+default: all
 
-all: ph phcg # finite_diffs
+all: phonon phgamma_only # finite_diffs
 
-ph: phlibs
+phonon:
 	( cd PH ; $(MAKE) all || exit 1 )
 
-phlibs:
-	( cd PH ; $(MAKE) phlibs || exit 1 )
+ph-lib:
+	( cd PH ; $(MAKE) libs-ph || exit 1 )
 
-phcg:
+phgamma_only:
 	( cd Gamma ; $(MAKE) all || exit 1 )
 
 finite_diffs:
 	( cd FD ; $(MAKE) all || exit 1 )
 
-clean: ph_clean phcg_clean examples_clean finite_diffs_clean
+clean: phonon_clean phgamma_only_clean examples_clean finite_diffs_clean
 
-ph_clean:
+phonon_clean:
 	( cd PH ; $(MAKE) clean )
 
-phcg_clean:
+phgamma_only_clean:
 	( cd Gamma ; $(MAKE) clean )
 
 #third_order_q_clean:
@@ -39,7 +37,7 @@ examples_clean:
 
 doc:
 	if test -d Doc ; then \
-	( cd Doc ; $(MAKE) all ) ; fi
+	( cd Doc ; $(MAKE) all || exit 1 ) ; fi
 
 doc_clean:
 	if test -d Doc ; then \

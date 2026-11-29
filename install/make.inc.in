@@ -23,22 +23,22 @@
 
 @SET_MAKE@
 
-# Top QE source directory
-TOPDIR = @topdir@
+# Top QE directory, useful for locating libraries,  linking QE with plugins
+# The following syntax should always point to TOPDIR:
+TOPDIR = $(dir $(abspath $(filter %make.inc,$(MAKEFILE_LIST))))
+# if it doesn't work, uncomment the following line (edit if needed):
 
-# Top QE build directory
-BUILDDIR = @topbuilddir@
+# TOPDIR = @topdir@
 
 # DFLAGS  = precompilation options (possible arguments to -D and -U)
 #           used by the C compiler and preprocessor
-# See include/defs.h.README for a list of options and their meaning
 # To use libxc (v>=4.3.0), add -D__LIBXC to DFLAGS
-# FDFLAGS = precompilation options used by the Fortran compiler
+# See include/defs.h.README for a list of options and their meaning
 # With the exception of IBM xlf, FDFLAGS = $(DFLAGS)
 # For IBM xlf, FDFLAGS is the same as DFLAGS with separating commas
 
-# MANUAL_DFLAGS  = additional Fortran precompilation option(s), if desired
-#                  BEWARE: does not work for IBM xlf, manually edit FDFLAGS
+# MANUAL_DFLAGS  = additional precompilation option(s), if desired
+#                  BEWARE: it does not work for IBM xlf! Manually edit FDFLAGS
 MANUAL_DFLAGS  =
 DFLAGS         = @dflags@
 FDFLAGS        = @fdflags@
@@ -59,43 +59,43 @@ MOD_FLAG      = @imod@
 # More package-specific directories can be added in each Makefile
 # and stored into MODFLAGS, and the same for module libraries in QEMODS
 
-BASEMOD_FLAGS= $(MOD_FLAG)$(BUILDDIR)/Modules \
-               $(MOD_FLAG)$(BUILDDIR)/upflib \
-               $(MOD_FLAG)$(BUILDDIR)/XClib \
-               $(MOD_FLAG)$(BUILDDIR)/FFTXlib/src \
-	       $(MOD_FLAG)$(BUILDDIR)/LAXlib \
-	       $(MOD_FLAG)$(BUILDDIR)/UtilXlib \
-	       $(MOD_FLAG)$(BUILDDIR)/MBD \
-	       $(MOD_FLAG)$(BUILDDIR)/KS_Solvers $(FOX_MOD)
+BASEMOD_FLAGS= $(MOD_FLAG)$(TOPDIR)/upflib \
+               $(MOD_FLAG)$(TOPDIR)/XClib \
+               $(MOD_FLAG)$(TOPDIR)/Modules \
+               $(MOD_FLAG)$(TOPDIR)/FFTXlib/src \
+	       $(MOD_FLAG)$(TOPDIR)/LAXlib \
+	       $(MOD_FLAG)$(TOPDIR)/UtilXlib \
+	       $(MOD_FLAG)$(TOPDIR)/MBD \
+	       $(MOD_FLAG)$(TOPDIR)/KS_Solvers $(FOX_MOD)
 
 # If A depends upon B, A should come before B in the list below
 # (most compilers don't care but some don't resolve cross links)
-BASEMODS= $(BUILDDIR)/Modules/libqemod.a \
-          $(BUILDDIR)/upflib/libupf.a \
-          $(BUILDDIR)/XClib/xc_lib.a \
-          $(BUILDDIR)/FFTXlib/src/libqefft.a \
-          $(BUILDDIR)/LAXlib/libqela.a \
-          $(BUILDDIR)/UtilXlib/libutil.a \
-          $(BUILDDIR)/MBD/libmbd.a
+BASEMODS= $(TOPDIR)/Modules/libqemod.a \
+          $(TOPDIR)/upflib/libupf.a \
+          $(TOPDIR)/XClib/xc_lib.a \
+          $(TOPDIR)/FFTXlib/src/libqefft.a \
+          $(TOPDIR)/LAXlib/libqela.a \
+          $(TOPDIR)/UtilXlib/libutil.a \
+          $(TOPDIR)/MBD/libmbd.a
 
 # Compilers: fortran-90, fortran-77, C
 # If a parallel compilation is desired, MPIF90 should be a fortran-90
 # compiler that produces executables for parallel execution using MPI
-# (e.g. mpif90); otherwise, an ordinary fortran-90 compiler (e.g. gfortran)
+# (such as for instance mpif90, mpf90, mpxlf90,...);
+# otherwise, an ordinary fortran-90 compiler (f90, g95, xlf90, ifort,...)
 
 MPIF90         = @mpif90@
 F90           = @f90@
 CC             = @cc@
 
-# NVidia GPU arch (Kepler: 35, Pascal: 60, Volta: 70, Turing: 75, Ampere: 80)
-CUDA_ARCH=@cuda_arch@
+# GPU architecture (Kepler: 35, Pascal: 60, Volta: 70, Turing: 75, Ampere: 80)
+GPU_ARCH=@gpu_arch@
 
 # CUDA runtime (should be compatible with the CUDA driver)
 CUDA_RUNTIME=@cuda_runtime@
 
 # CUDA F90 Flags
-CUDA_F90FLAGS=@cuda_fflags@ $(MOD_FLAG)$(BUILDDIR)/devxlib/src \
-                            $(MOD_FLAG)$(TOPDIR)/external/devxlib/include
+CUDA_F90FLAGS=@cuda_fflags@ $(MOD_FLAG)$(TOPDIR)/external/devxlib/src
 
 # CUDA C Flags
 CUDA_CFLAGS=@cuda_cflags@
@@ -135,14 +135,14 @@ LD_LIBS        = @ld_libs@
 
 # External Libraries (if any) : blas, lapack, fft, MPI
 
-# If you have nothing better, use the local copy, e.g.:
-# BLAS_LIBS = $(BUILDDIR)/lapack/libblas.a
+# If you have nothing better, use the local copy
+# BLAS_LIBS = $(TOPDIR)/external/lapack/libblas.a
 
 BLAS_LIBS      = @blas_libs@
 
-# If you have nothing better, use the local copy, e.g.:
+# If you have nothing better, use the local copy
 # LAPACK = liblapack
-# LAPACK_LIBS = $(BUILDDIR)/lapack/liblapack.a
+# LAPACK_LIBS = $(TOPDIR)/external/lapack/liblapack.a
 
 LAPACK      = @lapack_target@
 LAPACK_LIBS = @lapack_libs@
@@ -175,7 +175,8 @@ MPI_LIBS       = @mpi_libs@
 MASS_LIBS      = @mass_libs@
 
 # CUDA libraries
-CUDA_LIBS=@cuda_libs@ -L$(BUILDDIR)/devxlib/src -ldevXlib
+CUDA_LIBS=@cuda_libs@ -L$(TOPDIR)/external/devxlib/src -ldevXlib
+CUDA_EXTLIBS = @cuda_extlibs@
 
 # ar command and flags - for most architectures: AR = ar, ARFLAGS = ruv
 

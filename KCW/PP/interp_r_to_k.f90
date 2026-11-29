@@ -38,6 +38,6 @@ PROGRAM interp_r_to_k
   !
   ! 5) Clean and Close 
   CALL mp_global_end()
-  CALL environment_end( )
+  CALL environment_end( code )
   !
 END PROGRAM interp_r_to_k

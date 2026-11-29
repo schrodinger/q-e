@@ -1,9 +1,7 @@
 # Makefile for XSpectra
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs
-include ../install/tldeps
+default: all
 
 all:
 	( cd src ; $(MAKE) all || exit 1 )

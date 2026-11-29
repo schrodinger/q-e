@@ -2,9 +2,6 @@
 
 include ../../make.inc
 
-srcdir = @srcdir@
-VPATH = @srcdir@
-
 #
 # use recursive definitions in Makefile to modify the PATH for modules
 #
@@ -13,7 +10,7 @@ MODFLAGS= $(BASEMOD_FLAGS) \
           $(MOD_FLAG)../../PW/src \
           $(MOD_FLAG)../../PHonon/PH \
           $(MOD_FLAG)../../LR_Modules \
-          $(MOD_FLAG)../../wannier90/obj \
+          $(MOD_FLAG)../../external/wannier90/src/obj \
           $(MOD_FLAG)../../dft-d3
 
 #
@@ -41,7 +38,6 @@ printing.o \
 utilities/kfold.o \
 utilities/bzgrid.o \
 io/io_supercond.o \
-supercond_vertex.o \
 utilities/utilities.o \
 supercond_common.o \
 supercond.o \
@@ -77,31 +73,18 @@ wann_common.o \
 polaron.o \
 qdabs.o\
 wfpt.o \
-exphonon.o \
-expolaron.o \
 utilities/screening.o \
-tdbe_driver.o \
-tdbe_mod.o \
-tdbe_common.o \
-phph.o \
-utilities/screening.o \
-global_setups.o \
-qe_wrappers.o \
-dvqhub.o \
-onemkl_wrappers.f90 \
 #default : epw
 
 PHOBJS = ../../PHonon/PH/libph.a
-W90LIB = ../../wannier90/lib/libwannier.a
+W90LIB = ../../external/wannier90/libwannier.a
 LRMODS = ../../LR_Modules/liblrmod.a
 PWOBJS = ../../PW/src/libpw.a ../../KS_Solvers/libks_solvers.a ../../dft-d3/libdftd3qe.a
 QEMODS = $(BASEMODS)
 
-# see comments in file tldeps for explanations
-TLDEPS=phlibs libw90 pp
-include ../../install/tldeps
+TLDEPS= pw ph pp
 
-all : iodir utildir bindir libepw.a epw.x nscf2supercond.x
+all : pw ph pp wannier libepw.a epw.x nscf2supercond.x
 
 libepw.a : $(EPWOBJS)
 	$(AR) $(ARFLAGS) $@ $?
@@ -118,23 +101,22 @@ nscf2supercond.x : utilities/nscf2supercond.o $(PWOBJS) $(QEMODS)
 	- ( cd ../bin ; ln -fs ../src/$@ . )
 	- ( cd ../../bin ; ln -fs ../EPW/src/$@ . )
 
+pw :
+	cd ../../ ; make pw
 
-iodir :
-	if test ! -d io ; then mkdir io ; fi
+ph :
+	cd ../../ ; make ph
 
-utildir :
-	if test ! -d utilities ; then mkdir utilities ; fi
+pp :
+	cd ../../ ; make pp
 
-# for out-of-source build
-bindir :
-	if test ! $(TOPDIR) -ef $(BUILDDIR) ; then \
-	cp -r $(TOPDIR)/EPW/bin $(BUILDDIR)/EPW/bin ; fi
+wannier :
+	cd ../../ ; make w90
+
+ld1 :
+	cd ../../ ; make ld1
 
 clean :
 	- /bin/rm -f  *.o *~ *.d *.mod *.i io/*.mod io/*.o utilities/*.mod utilities/*.o libepw.a liblr.a
 
-
-
 include make.depend
-
-

@@ -15,7 +15,7 @@ SUBROUTINE init_run()
   USE symme,              ONLY : sym_rho_init
   USE wvfct,              ONLY : nbnd, et, wg, btype
   USE control_flags,      ONLY : lmd, gamma_only, smallmem, ts_vdw, mbd_vdw, &
-                                 lforce, tstress, tqr, use_gpu
+                                 lforce => tprnfor, tstress, tqr, use_gpu
   USE gvect,              ONLY : g, gg, mill, gcutm, ig_l2g, ngm, ngm_g, &
                                  gshells, gstart ! to be communicated to the Solvers if gamma_only
   USE gvecs,              ONLY : gcutms, ngms
@@ -45,6 +45,7 @@ SUBROUTINE init_run()
                                  xclib_dft_is, xclib_set_finite_size_volume, &
                                  dft_has_finite_size_correction
   !
+  USE dfunct_gpum,        ONLY : newd_gpu
   USE rism_module,        ONLY : lrism, rism_alloc3d
   USE extffield,          ONLY : init_extffield
   USE control_flags,      ONLY : scissor
@@ -165,14 +166,22 @@ SUBROUTINE init_run()
   IF ( xclib_dft_is('hybrid') ) THEN
      IF ( lmovecell ) CALL infomsg('iosys', &
           'Variable cell and hybrid XC little tested')
-     CALL aceinit0( nbnd )
+     CALL aceinit0()
   END IF
   !
   CALL hinit0()
   !
   CALL potinit()
   !
-  CALL newd()
+  IF ( use_gpu ) THEN
+    !
+    CALL newd_gpu()
+    !
+  ELSE
+    !
+    CALL newd()
+    !
+  END IF
   !
   CALL wfcinit()
   !

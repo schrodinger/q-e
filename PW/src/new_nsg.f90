@@ -1,5 +1,5 @@
 !
-! Copyright (C) 2001-2025 Quantum ESPRESSO group
+! Copyright (C) 2001-2023 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
@@ -7,7 +7,7 @@
 !
 !
 !-----------------------------------------------------------------------
-SUBROUTINE new_nsg( nsgnew )
+SUBROUTINE new_nsg()
   !-----------------------------------------------------------------------
   !! This routine computes the new value for nsgnew (the occupation matrices)
   !! of the DFT+U+V approach.
@@ -20,18 +20,17 @@ SUBROUTINE new_nsg( nsgnew )
   USE kinds,                ONLY : DP
   USE ions_base,            ONLY : nat, ityp, ntyp => nsp
   USE klist,                ONLY : nks, ngk
-  USE ldaU,                 ONLY : Hubbard_l, Hubbard_projectors, wfcU, nwfcU, &
-                                   ldim_u, ll, neighood, at_sc, phase_fac, &
+  USE ldaU,                 ONLY : Hubbard_l, q_ae, Hubbard_projectors, wfcU, nwfcU,     &
+                                   ldim_u, ll, neighood, at_sc, nsgnew, phase_fac, &
                                    max_num_neighbors, Hubbard_l2, backall,     &
-                                   offsetU, offsetU_back, offsetU_back1,  &
-                                   is_hubbard_back, ldmx_tot
+                                   offsetU, offsetU_back, offsetU_back1, is_hubbard_back
   USE symm_base,            ONLY : d1, d2, d3, t_rev
   USE lsda_mod,             ONLY : lsda, current_spin, nspin, isk
   USE symm_base,            ONLY : nsym, irt
   USE wvfct,                ONLY : nbnd, npw, npwx, wg
   USE control_flags,        ONLY : gamma_only
   USE wavefunctions,        ONLY : evc
-  USE io_files,             ONLY : nwordwfc, iunwfc, nwordwfcU, iunhub
+  USE io_files,             ONLY : nwordwfc, iunwfc, nwordwfcU, iunsat, iunhub
   USE buffers,              ONLY : get_buffer
   USE mp_global,            ONLY : inter_pool_comm
   USE mp,                   ONLY : mp_sum
@@ -39,14 +38,8 @@ SUBROUTINE new_nsg( nsgnew )
   USE becmod,               ONLY : bec_type, calbec, &
                                    allocate_bec_type, deallocate_bec_type
   USE noncollin_module,     ONLY : npol, colin_mag
-#if defined (__OSCDFT)
-  USE plugin_flags,         ONLY : use_oscdft
-  USE oscdft_base,          ONLY : oscdft_ctx
-#endif 
   !
   IMPLICIT NONE
-  !
-  COMPLEX(DP), INTENT(OUT) :: nsgnew(ldmx_tot,ldmx_tot,max_num_neighbors,nat,nspin)
   !
   TYPE (bec_type) :: proj     
   ! proj(nwfcU,nbnd)
@@ -221,17 +214,6 @@ SUBROUTINE new_nsg( nsgnew )
         ENDIF
      ENDDO
   ENDDO
-  !
-#if defined (__OSCDFT)
-  IF (use_oscdft .AND. (oscdft_ctx%inp%oscdft_type==2) .AND. &
-                  .NOT.oscdft_ctx%inp%constraint_diag) THEN
-     IF (.NOT.oscdft_ctx%conv) THEN
-        nsgnew(:,:,:,:,:) = nrg(:,:,:,:,:)
-        DEALLOCATE(nrg)
-        RETURN
-     ENDIF
-  ENDIF
-#endif
   ! 
   ! symmetrize the quantities nr -> ns
   !
@@ -488,7 +470,7 @@ SUBROUTINE new_nsg( nsgnew )
   !
 END SUBROUTINE new_nsg 
 !
-SUBROUTINE new_nsg_nc( nsgnew )
+SUBROUTINE new_nsg_nc()
    !-----------------------------------------------------------------------
    !! This routine computes the new value for nsgnew (the occupation matrices)
    !! of the noncollinear DFT+U+V approach.
@@ -501,18 +483,18 @@ SUBROUTINE new_nsg_nc( nsgnew )
    USE kinds,                ONLY : DP
    USE ions_base,            ONLY : nat, ityp, ntyp => nsp
    USE klist,                ONLY : nks, ngk
-   USE ldaU,                 ONLY : Hubbard_l, Hubbard_projectors, wfcU, nwfcU,&
-                                    ldim_u, ll, neighood, at_sc, phase_fac, &
-                                    max_num_neighbors, Hubbard_l2, backall, &
-                                    offsetU, offsetU_back, offsetU_back1,  &
-                                    is_hubbard_back, d_spin_ldau, ldmx_tot
+   USE ldaU,                 ONLY : Hubbard_l, q_ae, Hubbard_projectors, wfcU, nwfcU,     &
+                                    ldim_u, ll, neighood, at_sc, nsgnew, phase_fac, &
+                                    max_num_neighbors, Hubbard_l2, backall,     &
+                                    offsetU, offsetU_back, offsetU_back1, is_hubbard_back, &
+                                    d_spin_ldau
    USE symm_base,            ONLY : d1, d2, d3
    USE lsda_mod,             ONLY : lsda, current_spin, nspin, isk
    USE symm_base,            ONLY : nsym, irt, t_rev
    USE wvfct,                ONLY : nbnd, npw, npwx, wg
    USE control_flags,        ONLY : gamma_only
    USE wavefunctions,        ONLY : evc
-   USE io_files,             ONLY : nwordwfc, iunwfc, nwordwfcU, iunhub
+   USE io_files,             ONLY : nwordwfc, iunwfc, nwordwfcU, iunsat, iunhub
    USE buffers,              ONLY : get_buffer
    USE mp_global,            ONLY : inter_pool_comm
    USE mp,                   ONLY : mp_sum
@@ -523,7 +505,6 @@ SUBROUTINE new_nsg_nc( nsgnew )
    !
    IMPLICIT NONE
    !
-   COMPLEX(DP), INTENT(OUT) :: nsgnew(ldmx_tot,ldmx_tot,max_num_neighbors,nat,nspin)
    TYPE (bec_type) :: proj     
    ! proj(nwfcU,nbnd)
    INTEGER :: ik, ibnd, is, i, na, nb, nt, isym, m1, m2, m11, m22, m3, m4, ldim,i_type, &

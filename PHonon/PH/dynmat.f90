@@ -78,14 +78,14 @@ program dynmat
                          read_dyn_mat, read_dyn_mat_tail
   USE constants,   ONLY : amu_ry
   USE dynamical,  ONLY : dyn, m_loc, ityp, tau, zstar, dchi_dtau  
-  USE rigid,       ONLY : dyndiag, nonanal, remove_dyn_interaction
+  USE rigid,       ONLY : dyndiag, nonanal
   !
   implicit none
   !
   integer, parameter :: ntypx = 10
   character(len=256):: fildyn, filout, filmol, filxsf, fileig
   character(len=256) :: prefix, filspm, filvib
-  character(len=6) :: atm(ntypx)
+  character(len=3) :: atm(ntypx)
   character(len=10) :: asr
   logical :: lread, gamma, loto_2d
   complex(DP), allocatable :: z(:,:)
@@ -195,7 +195,7 @@ program dynmat
      !
      ! from now on, execute on a single processor
      !
-     IF (remove_interaction_blocks)  CALL remove_dyn_interaction(dyn, nat)
+     IF (remove_interaction_blocks)  CALL remove_interaction(dyn, nat)
      !
      gamma = ( abs( q_(1)**2+q_(2)**2+q_(3)**2 ) < 1.0d-8 )
      !
@@ -250,11 +250,36 @@ program dynmat
      DEALLOCATE (dyn)
   ENDIF
   !
-  CALL environment_end( )
+  CALL environment_end('DYNMAT')
   !
   CALL mp_global_end()
   !
-  CONTAINS
+  CONTAINS 
+    subroutine remove_interaction(d,na_) 
+      !! this routine removes from the dynamical matrix the columsn and the rows 
+      !! for the atoms with vanishing diagonal blocks (i,j,ia,ia) 
+      IMPLICIT NONE 
+      INTEGER,INTENT(IN)      :: na_
+      COMPLEX(DP), INTENT(INOUT)  :: d(3,3,na_,na_)
+      REAL(DP)                :: norm 
+      ! 
+      INTEGER ia, ipol, jpol  
+      COMPLEX(dp) :: z(3,3) 
+      DO ia = 1, na_ 
+        norm = 0._dp 
+        z = d(:,:,ia,ia) 
+        DO ipol =1, 3
+          norm = norm + REAL(z(ipol,ipol))**2  + AIMAG(z(ipol,ipol))**2   
+          DO jpol =ipol+1, 3
+             norm = norm + 2._DP * REAL(z(ipol,jpol))**2  + AIMAG(z(ipol,jpol))**2
+          END DO 
+        END DO 
+        IF (norm .lt. 1.e-8_DP ) THEN 
+          d(:,:,ia,:) = CMPLX(0., 0., kind=DP)
+          d(:,:,:,ia) = CMPLX(0., 0., kind=DP)
+        END IF
+      END DO  
+   END SUBROUTINE remove_interaction  
   !
    SUBROUTINE dump_ir_raman(prefix, nat, omega, w2, z, zstar, eps0, dchi_dtau, asr)
       !

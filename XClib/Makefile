@@ -2,8 +2,6 @@
 
 include ../make.inc
 
-VPATH = @srcdir@
-
 MODFLAGS= $(MOD_FLAG)$(TOPDIR)/upflib/
 
 XCL = \
@@ -39,11 +37,8 @@ beefun.o
 XCT = \
 qe_dft_refs.o
 
-# see comments in file tldeps for explanations
-TLDEPS= libupf
-include ../install/tldeps
+TLDEPS = libupf
 
-# "make all" is called from Makefile in the root directory
 all: xc_lib.a
 
 xc_lib.a: $(XCL) $(BEEF)
@@ -62,9 +57,15 @@ xclib_test.x : xclib_test.o $(XCT) xc_lib.a
 
 infos : xc_infos.x
 
-test : xclib_test.x
+tldeps :
+	if test -n "$(TLDEPS)" ; then \
+	( cd .. ; $(MAKE) $(TLDEPS) || exit 1 ) ; fi
+
+test : tldeps xclib_test.x
 
 clean :
 	- /bin/rm -f *.o *.a *.d *.i *~ *_tmp.f90 *.mod *.L *.x
 
 include make.depend
+
+# DO NOT DELETE

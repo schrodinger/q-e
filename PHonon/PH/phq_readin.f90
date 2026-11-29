@@ -23,21 +23,23 @@ SUBROUTINE phq_readin()
   USE start_k,       ONLY : reset_grid
   USE klist,         ONLY : xk, nks, nkstot, lgauss, two_fermi_energies, ltetra
   USE control_flags, ONLY : gamma_only, tqr, restart, io_level, &
-                            ts_vdw, ldftd3, lxdm, isolve
+                            ts_vdw, ldftd3, lxdm, isolve, dfpt_hub
   USE xc_lib,        ONLY : xclib_dft_is
   USE uspp,          ONLY : okvan
   USE fixed_occ,     ONLY : tfixed_occ
   USE lsda_mod,      ONLY : lsda, nspin
   USE cellmd,        ONLY : lmovecell
   USE run_info,      ONLY : title
-  USE control_ph,    ONLY : epsil, zue, zeu, xmldyn, newgrid,                      &
-                            trans, ldisp, recover, start_irr, &
+  USE control_ph,    ONLY : maxter, alpha_mix, lgamma_gamma, epsil, &
+                            zue, zeu, xmldyn, newgrid,                      &
+                            trans, reduce_io, tr2_ph, niter_ph,       &
+                            nmix_ph, ldisp, recover, lnoloc, start_irr, &
                             last_irr, start_q, last_q, current_iq, tmp_dir_ph, &
                             ext_recover, ext_restart, u_from_file, ldiag, &
                             search_sym, lqdir, electron_phonon, tmp_dir_phq, &
-                            qplot, only_init, only_wfc, &
+                            rec_code_read, qplot, only_init, only_wfc, &
                             low_directory_check, nk1, nk2, nk3, k1, k2, k3, &
-                            dftd3_hess, lmultipole
+                            dftd3_hess
   USE save_ph,       ONLY : tmp_dir_save, save_ph_input_variables
   USE gamma_gamma,   ONLY : asr
   USE partial,       ONLY : atomo, nat_todo, nat_todo_input
@@ -62,8 +64,7 @@ SUBROUTINE phq_readin()
   USE dfile_star,    ONLY : drho_star, dvscf_star
 
   USE qpoint,        ONLY : nksq, xq
-  USE control_lr,    ONLY : lgamma, lrpa, alpha_mix, lgamma_gamma, tr2_ph, niter_ph, &
-                            nmix_ph, maxter, reduce_io, rec_code_read, lnolr, lnoloc
+  USE control_lr,    ONLY : lgamma, lrpa
   ! YAMBO >
   USE YAMBO,         ONLY : elph_yambo,dvscf_yambo
   ! YAMBO <
@@ -75,12 +76,11 @@ SUBROUTINE phq_readin()
   USE dvscf_interpolate, ONLY : ldvscf_interpolate, do_long_range, &
       do_charge_neutral, wpot_dir
   USE ahc,           ONLY : elph_ahc, ahc_dir, ahc_nbnd, ahc_nbndskip, &
-      skip_upper
+      skip_upperfan
   USE read_namelists_module, ONLY : check_namelist_read
   USE open_close_input_file, ONLY : open_input_file, close_input_file
   USE el_phon,       ONLY : kx, ky, kz, elph_print
   USE two_chem,      ONLY : twochem
-  USE upf_utils,     ONLY : imatches
   USE d3hess_mod,    ONLY: AUTOMATIC_NAME
   !
   IMPLICIT NONE
@@ -104,6 +104,7 @@ SUBROUTINE phq_readin()
   LOGICAL      :: q2d, q_in_band_form
   INTEGER, EXTERNAL  :: atomic_number
   REAL(DP), EXTERNAL :: atom_weight
+  LOGICAL, EXTERNAL  :: imatches
   LOGICAL, EXTERNAL  :: has_xml
   LOGICAL :: exst, parallelfs
   REAL(DP), ALLOCATABLE :: xqaux(:,:)
@@ -128,7 +129,7 @@ SUBROUTINE phq_readin()
                        lshift_q, read_dns_bare, d2ns_type, diagonalization, &
                        ldvscf_interpolate, do_long_range, do_charge_neutral, &
                        wpot_dir, ahc_dir, ahc_nbnd, ahc_nbndskip, &
-                       skip_upper, dftd3_hess, kx, ky, kz, lmultipole
+                       skip_upperfan, dftd3_hess, kx, ky, kz
 
   ! tr2_ph       : convergence threshold
   ! amass        : atomic masses
@@ -168,7 +169,6 @@ SUBROUTINE phq_readin()
   ! ldiag        : if .true. force diagonalization of the dyn mat
   ! lqdir        : if .true. each q writes in its own directory
   ! search_sym   : if .true. analyze symmetry if possible
-  ! kx, ky, kz   : when specified in input, search that k-point to print el-ph matrix element
   ! nk1,nk2,nk3, k1,k2,k3 :
   !              when specified in input, the phonon run uses a different
   !              k-point mesh from that used for the charge density.
@@ -211,10 +211,9 @@ SUBROUTINE phq_readin()
   ! ahc_dir: Directory where the output binary files for AHC e-ph coupling are written
   ! ahc_nbnd: Number of bands where the electron self-energy is to be computed.
   ! ahc_nbndskip: Number of bands to exclude when computing the self-energy.
-  ! skip_upper: If .true., skip the calculation of upper Fan self-energy.
+  ! skip_upperfan: If .true., skip the calculation of upper Fan self-energy.
   !
   ! dftd3_hess: file from where the dftd3 hessian is read
-  ! lmultipole : If .true. macroscopic density response to q-potential perturbation is written as output
   !
   ! Note: meta_ionode is a single processor that reads the input
   !       (ionode is also a single processor but per image)
@@ -327,7 +326,7 @@ SUBROUTINE phq_readin()
   ahc_dir = ' '
   ahc_nbnd = 0
   ahc_nbndskip = 0
-  skip_upper = .FALSE.
+  skip_upperfan = .FALSE.
   !
   drho_star%open = .FALSE.
   drho_star%basis = 'modes'
@@ -384,8 +383,6 @@ SUBROUTINE phq_readin()
      isolve = 0
   CASE ('cg')
      isolve = 1
-  CASE ('direct')
-     isolve = 5
   CASE DEFAULT
      CALL errore('phq_readin','diagonalization '//trim(diagonalization)//' not implemented',1)
   END SELECT
@@ -419,7 +416,7 @@ SUBROUTINE phq_readin()
      IF (alpha_mix (iter) .LT.0.D0.OR.alpha_mix (iter) .GT.1.D0) CALL &
           errore ('phq_readin', ' Wrong alpha_mix ', iter)
   ENDDO
-  IF (niter_ph < 0 .OR. niter_ph > maxter) CALL errore ('phq_readin', &
+  IF (niter_ph.LT.1.OR.niter_ph.GT.maxter) CALL errore ('phq_readin', &
        ' Wrong niter_ph ', 1)
   IF (iverbosity.NE.0.AND.iverbosity.NE.1) CALL errore ('phq_readin', &
        &' Wrong  iverbosity ', 1)
@@ -501,8 +498,8 @@ SUBROUTINE phq_readin()
   ENDIF
   !
   ! Set default value for fildrho and fildvscf if they are required
-  IF ( (lraman.OR.elop.OR.drho_star%open.or.lmultipole) .AND. fildrho == ' ') fildrho = 'drho'
-  IF ( (elph_mat.OR.dvscf_star%open.or.lmultipole) .AND. fildvscf == ' ') fildvscf = 'dvscf'
+  IF ( (lraman.OR.elop.OR.drho_star%open) .AND. fildrho == ' ') fildrho = 'drho'
+  IF ( (elph_mat.OR.dvscf_star%open) .AND. fildvscf == ' ') fildvscf = 'dvscf'
   !
   !  We can calculate  dielectric, raman or elop tensors and no Born effective
   !  charges dF/dE, but we cannot calculate Born effective charges dF/dE
@@ -540,16 +537,11 @@ SUBROUTINE phq_readin()
      CALL mp_bcast(xq, meta_ionode_id, world_comm  )
   ENDIF
 
-  IF (.NOT.ldisp .AND. .NOT. qplot) THEN
-     lgamma = ( xq(1)==0.0_dp .AND. xq(2)==0.0_dp .AND. xq(3)==0.0_dp )
-     IF ( .NOT.lgamma .AND. (epsil.OR.zue.OR.lraman.OR.elop) ) &
-        CALL errore ('phq_readin', 'gamma is needed for elec.field', 1)
+  IF (.NOT.ldisp) THEN
+     lgamma = xq (1) .EQ.0.D0.AND.xq (2) .EQ.0.D0.AND.xq (3) .EQ.0.D0
+     IF ( (epsil.OR.zue.or.lraman.or.elop) .AND..NOT.lgamma) &
+                CALL errore ('phq_readin', 'gamma is needed for elec.field', 1)
   ENDIF
-
-  IF (magnetic_sym.AND.(epsil.OR.zue.or.lraman.or.elop)) &
-          CALL errore ('phq_readin', ' The phonon code with noncollinear magnetism &
-            & and electric field is not implemented', 1)
-
   IF (zue.AND..NOT.trans) CALL errore ('phq_readin', 'trans must be &
        &.t. for Zue calc.', 1)
 
@@ -777,8 +769,6 @@ SUBROUTINE phq_readin()
           " Electron-phonon with Hubbard U is not supported",1)
      IF (lraman) CALL errore("phq_readin", &
           " The phonon code with Raman and Hubbard U is not implemented",1)
-     IF (magnetic_sym) CALL errore("phq_readin", &
-          " The phonon code with noncollinear magnetism and Hubbard U is not implemented", 1)
      !
   ENDIF
   ! checks
@@ -819,10 +809,6 @@ SUBROUTINE phq_readin()
 
   IF (noncolin.and.(lraman.or.elop)) CALL errore('phq_readin', &
       'lraman, elop, and noncolin not programmed',1)
-#if defined(__CUDA)
-  IF (lraman) CALL errore('phq_readin', &
-          'Raman for GPU not present in this version', 1)
-#endif
   IF ( domag .and. lspinorb .and. elph ) CALL errore('phq_readin', & 
     'el-ph coefficient calculation disabled in magnetic spinorbit case',1)
 
@@ -840,8 +826,8 @@ SUBROUTINE phq_readin()
       'el-ph with wannier : specify bands range with elph_nbnd_min,elph_nbnd_max',1)
   END IF
 
-  IF((elph .AND. .NOT. elph_ahc) .AND. nimage > 1) CALL errore('phq_readin',&
-       'el-ph with images not implemented', 1)
+  IF(elph.and.nimage>1) call errore('phq_readin',&
+       'el-ph with images not implemented',1)
 
   IF (elph.OR.fildvscf /= ' ') lqdir=.TRUE.
 
@@ -865,20 +851,6 @@ SUBROUTINE phq_readin()
   IF (tqr) CALL errore('phq_readin',&
      'The phonon code with Q in real space not available',1)
 
-  IF (lmultipole)  THEN
-     ! FM : incompatibility for lmultipole
-     lnolr = .TRUE.
-     IF (okvan .or. domag) CALL errore('phq_readin',&
-     'lmultipole only for norm-conserving potential and no magnetization', 1)
-     IF (ltetra .OR. lgauss) CALL errore('phq_readin',&
-     'lmultipole does not work with metal', 1)
-     IF (epsil) CALL errore('phq_readin',&
-     'lmultipole is already an electric field calculation', 1)
-#if defined(__CUDA)
-     CALL errore('phq_readin','multipoles for GPU not present in this version', 1)
-#endif
-  END IF
-  !
   IF (start_irr < 0 ) CALL errore('phq_readin', 'wrong start_irr',1)
   !
   IF (start_q <= 0 ) CALL errore('phq_readin', 'wrong start_q',1)
@@ -961,16 +933,6 @@ SUBROUTINE phq_readin()
   !   IF (meta_ionode) ios = close_input_file ()
   !
   IF (twochem.AND.elph) CALL errore ('phq_readin', 'electron-phonon with twochem approach not yet implemented',1)
-  !
-  ! The twochem method with USPP is not implemented nor tested. One thing
-  ! needed to implement it is the conduction-band Pulay augmentation charge.
-  ! It would need modification of compute_alphasum and compute_becsum_ph and
-  ! using them in addusddens_pulay. Since this code is not used, this code
-  ! was deleted. See commit d144d538d for the last state with this code
-  ! present, which can serve as a starting point for twochem+USPP implementation.
-  IF (twochem .AND. okvan) CALL errore ('phq_readin', &
-       'twochem with ultrasoft/PAW pseudopotentials is not implemented', 1)
-  !
   IF (epsil.AND.(lgauss .OR. ltetra)) &
         CALL errore ('phq_readin', 'no elec. field with metals', 1)
   IF (modenum > 0) THEN

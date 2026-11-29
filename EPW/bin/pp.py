@@ -59,18 +59,7 @@ def hasPAW(prefix):
     lPAW = (item.childNodes[0].data == 'true')
 
     return lPAW
-# check if the calculation include Hubbard correction
-def hasdftU(prefix):
-    fname = prefix+'.save/data-file-schema.xml'
 
-    xmldoc = minidom.parse(fname)
-
-    if (xmldoc.getElementsByTagName('lda_plus_u_kind')) == [] :
-        ldftU = False
-    else :
-        ldftU = True
-
-    return ldftU
 
 # Check if the calculation used .fc or .fc.xml files
 def hasfc(prefix):
@@ -130,9 +119,6 @@ XML = hasXML(prefix)
 # Test if PAW
 PAW = hasPAW(prefix)
 
-# Test if dftU
-dftU = hasdftU(prefix)
-
 # Test if fc
 fc = hasfc(prefix)
 
@@ -173,10 +159,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.dvscf_paw* save/'+prefix +
                               '.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.dnsscf* save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.dnsbare* save/'+prefix+'.dnsbare_q'+label)
-                    os.system('cp '+prefix+'.save/occup.txt save/'+prefix+'.occup')
             else:
                 os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                           '.dvscf* save/'+prefix+'.dvscf_q'+label)
@@ -184,11 +166,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                               '.dvscf_paw* save/'+prefix+'.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix + 
-                              '.dnsscf* save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
-                              '.dnsbare* save/'+prefix+'.dnsbare_q'+label)
         # Case without XML files
         else:
             os.system('cp '+prefix+'.dyn'+str(iqpt)+' save/'+prefix+'.dyn_q' +
@@ -202,10 +179,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.dvscf_paw save/'+prefix +
                               '.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.dnsscf save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.dnsbare save/'+prefix+'.dnsbare_q'+label)
-                    os.system('cp '+prefix+'.save/occup.txt save/'+prefix+'.occup')
             else:
                 os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                           '.dvscf save/'+prefix+'.dvscf_q'+label)
@@ -213,11 +186,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                               '.dvscf_paw save/'+prefix+'.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix + 
-                              '.dnsscf save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
-                              '.dnsbare save/'+prefix+'.dnsbare_q'+label)
     else:
         # Case with XML format
         if XML:
@@ -233,10 +201,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.dvscf_paw1 save/'+prefix +
                               '.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.dnsscf save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.dnsbare save/'+prefix+'.dnsbare_q'+label)
-                    os.system('cp '+prefix+'.save/occup.txt save/'+prefix+'.occup')
             else:
                 os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                           '.dvscf1 save/'+prefix+'.dvscf_q'+label)
@@ -244,11 +208,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                               '.dvscf_paw1 save/'+prefix+'.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix + 
-                              '.dnsscf save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
-                              '.dnsbare save/'+prefix+'.dnsbare_q'+label)
         # Case without XML format
         else:
             os.system('cp '+prefix+'.dyn'+str(iqpt)+' save/'+prefix+'.dyn_q' +
@@ -262,10 +221,6 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.dvscf_paw1 save/'+prefix +
                               '.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.dnsscf save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.dnsbare save/'+prefix+'.dnsbare_q'+label)
-                    os.system('cp '+prefix+'.save/occup.txt save/'+prefix+'.occup')
             else:
                 os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                           '.dvscf1 save/'+prefix+'.dvscf_q'+label)
@@ -273,8 +228,3 @@ for iqpt in range(1, nqpt+1):
                 if PAW:
                     os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
                               '.dvscf_paw1 save/'+prefix+'.dvscf_paw_q'+label)
-                if dftU:
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix + 
-                              '.dnsscf save/'+prefix+'.dnsscf_q'+label)
-                    os.system('cp _ph0/'+prefix+'.q_'+str(iqpt)+'/'+prefix +
-                              '.dnsbare save/'+prefix+'.dnsbare_q'+label)

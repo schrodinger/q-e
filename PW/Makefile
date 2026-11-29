@@ -1,23 +1,21 @@
 # Makefile for PW
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=bindir mods libks_solvers dftd3
-include ../install/tldeps
+default: all
 
 all: pw pwtools
 
-pw: pwlibs
+pw:	
 	( cd src ; $(MAKE) all || exit 1 )
 
-pwtools: pwlibs
-	( cd tools ; $(MAKE) all || exit 1 )
-
-pwlibs:
+pw-lib:
 	( cd src ; $(MAKE) libpw.a || exit 1 )
 
+pwtools: pw
+	( cd tools ; $(MAKE) all || exit 1 )
+
 doc:
-	( cd Doc ; $(MAKE) all )
+	( cd Doc ; $(MAKE) all || exit 1 )
 
 doc_clean:
 	( cd Doc ; $(MAKE) clean )

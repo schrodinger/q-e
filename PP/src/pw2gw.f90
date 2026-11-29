@@ -113,7 +113,7 @@ PROGRAM pw2gw
     CALL write_gmaps ( kunittmp )
   ENDIF
   !
-  CALL environment_end( )
+  CALL environment_end ( 'PW2GW' )
   !
   CALL stop_pp
 

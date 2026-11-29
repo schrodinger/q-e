@@ -63,12 +63,12 @@ SUBROUTINE c_bands_nscf_ph( )
   !
   IF ( isolve == 0 ) THEN
      WRITE( stdout, '(5X,"Davidson diagonalization with overlap")' )
-  ELSEIF ( isolve == 1 ) THEN
+  ELSE IF ( isolve == 1 ) THEN
      WRITE( stdout, '(5X,"CG style diagonalization")')
-  ELSEIF ( isolve == 5 ) THEN
-     WRITE( stdout, '(5X,"Direct diagonalization of the dense Hamiltonian matrix")')
+  ELSE IF ( isolve == 2 ) THEN
+     WRITE( stdout, '(5X,"PPCG style diagonalization")')
   ELSE
-     CALL errore ( 'c_bands_ph', 'invalid type of diagonalization', 1)
+     CALL errore ( 'c_bands', 'invalid type of diagonalization', isolve)
   END IF
   !
   ! ... For each k point (except those already calculated if restarting)
@@ -93,10 +93,8 @@ SUBROUTINE c_bands_nscf_ph( )
      !
      ! ... Needed for LDA+U
      !
-     IF ( nks > 1 .AND. lda_plus_u .AND. (Hubbard_projectors.NE.'pseudo') ) THEN
-        CALL get_buffer ( wfcU, nwordwfcU, iunhub, ik )
-        !$acc update device(wfcU)
-     END IF
+     IF ( nks > 1 .AND. lda_plus_u .AND. (Hubbard_projectors .NE. 'pseudo') ) &
+          CALL get_buffer ( wfcU, nwordwfcU, iunhub, ik )
      !
      ! ... calculate starting  wavefunctions
      !

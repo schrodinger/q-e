@@ -130,7 +130,7 @@ PROGRAM plan_avg
   DEALLOCATE (plan)
   DEALLOCATE (averag)
   !
-  CALL environment_end( )
+  CALL environment_end ( 'plan-avg' )
   !
   CALL stop_pp ( )
 

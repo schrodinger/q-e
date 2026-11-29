@@ -34,14 +34,13 @@ SUBROUTINE potinit()
   USE gvect,                ONLY : ngm, gstart, g, gg, ig_l2g
   USE gvecs,                ONLY : doublegrid
   USE control_flags,        ONLY : lscf, gamma_only, restart, sic
-  USE scf,                  ONLY : rho, rho_core, rhog_core, tau_core, &
+  USE scf,                  ONLY : rho, rho_core, rhog_core, &
                                    vltot, v, vrs, kedtau
   USE xc_lib,               ONLY : xclib_dft_is
   USE ener,                 ONLY : ehart, etxc, vtxc, epaw, esol, vsol
-  USE ldaU,                 ONLY : lda_plus_u, eth, &
+  USE ldaU,                 ONLY : lda_plus_u, Hubbard_lmax, eth, &
                                    niter_with_fixed_ns, lda_plus_u_kind, &
-                                   apply_U, hub_pot_fix, &
-                                   orbital_resolved
+                                   nsg, nsgnew
   USE noncollin_module,     ONLY : noncolin, domag, report, lforcet
   USE io_files,             ONLY : restart_dir, input_drho, check_file_exist
   USE mp,                   ONLY : mp_sum
@@ -52,14 +51,13 @@ SUBROUTINE potinit()
   USE fft_rho,              ONLY : rho_g2r, rho_r2g
   !
   USE uspp,                 ONLY : becsum
-  USE paw_variables,        ONLY : okpaw, ddd_paw
+  USE paw_variables,        ONLY : okpaw, ddd_PAW
   USE paw_init,             ONLY : PAW_atomic_becsum
   USE paw_onecenter,        ONLY : PAW_potential
   !
   USE pwcom,                ONLY : report_mag 
   USE rism_module,          ONLY : lrism, rism_init3d, rism_calc3d
   !
-  USE extfield,             ONLY : dipfield, emaxpos, eopreg, edir
 #if defined (__ENVIRON)
   USE plugin_flags,         ONLY : use_environ
   USE environ_pw_module,    ONLY : calc_environ_potential
@@ -88,11 +86,6 @@ SUBROUTINE potinit()
      !
      ! ... Cases a) and b): the charge density is read from file
      ! ... this also reads rho%ns if DFT+U, rho%bec if PAW, rho%kin if metaGGA
-     !
-     ! ... if we restart from a preexisting charge density, the eigenstates
-     ! ... are considered stable and we can apply orbital-resolved Hubbard 
-     ! ... corrections starting from the first iteration
-     IF ( orbital_resolved ) apply_U = .TRUE.
      !
      IF ( .NOT.lforcet ) THEN
         CALL read_scf ( rho, nspin, gamma_only )
@@ -159,23 +152,24 @@ SUBROUTINE potinit()
      !
      IF (lda_plus_u) THEN
         !
-        IF (lda_plus_u_kind == 0) THEN
-           IF ( hub_pot_fix ) &
-              CALL errore( 'potinit', &
-                     'cannot apply Hubbard alpha without &
-                     &restarting from a converged potential', 1 )
-           IF ( orbital_resolved .AND. (.NOT. apply_U) ) THEN
-              WRITE( stdout, '(/,5X,47("="))')
-              WRITE( stdout, '(/,5X,"Not restarting from a converged ", &
-                                &    "potential:",/,5X,             &
-              & "Orbital-resolved Hubbard corrections not yet active")')
-              WRITE( stdout, '(/,5X,47("="))')
-              !
+        IF (lda_plus_u_kind == 0) THEN    
+           IF (noncolin) THEN
+              CALL init_ns_nc() 
+           ELSE 
+              CALL init_ns()
+           ENDIF   
+        ELSEIF (lda_plus_u_kind == 1) THEN
+           IF (noncolin) THEN
+              CALL init_ns_nc()
+           ELSE
+              CALL init_ns()
            ENDIF
+        ELSEIF (lda_plus_u_kind == 2) THEN
+           CALL init_nsg()
         ENDIF
-        CALL init_ns_hubbard ( noncolin ) 
         !
      ENDIF
+
      ! ... in the paw case uses atomic becsum
      IF ( okpaw )      CALL PAW_atomic_becsum()
      !
@@ -257,11 +251,6 @@ SUBROUTINE potinit()
      ENDIF
      !
   END IF
-  ! ... if a dipolar field is present, store it into rho for later usage
-  ! ... in self-consistency mixing
-  !
-  IF (dipfield) &
-      CALL compute_el_dip(emaxpos, eopreg, edir, rho%of_r(:,1), rho%el_dipole)
   !
   ! ... initialize 3D-RISM
   !
@@ -278,9 +267,9 @@ SUBROUTINE potinit()
   !
   ! ... compute the potential and store it in v
   !
-  CALL v_of_rho( rho, rho_core, rhog_core, tau_core, &
+  CALL v_of_rho( rho, rho_core, rhog_core, &
                  ehart, etxc, vtxc, eth, etotefield, charge, v )
-  IF (okpaw) CALL PAW_potential(rho%bec, ddd_paw, epaw)
+  IF (okpaw) CALL PAW_potential(rho%bec, ddd_PAW, epaw)
   !
   ! ... calculate 3D-RISM to get the solvation potential
   !
@@ -300,7 +289,26 @@ SUBROUTINE potinit()
      ! ... info about starting occupations
      WRITE( stdout, '(/5X,"STARTING HUBBARD OCCUPATIONS:")')
      !
-     CALL write_ns_hubbard( noncolin )
+     IF (lda_plus_u_kind == 0) THEN
+        IF (noncolin) THEN
+           CALL write_ns_nc() 
+        ELSE   
+           CALL write_ns()
+        ENDIF
+     ELSEIF (lda_plus_u_kind == 1) THEN
+        IF (noncolin) THEN
+           CALL write_ns_nc()
+        ELSE
+           CALL write_ns()
+        ENDIF
+     ELSEIF (lda_plus_u_kind == 2) THEN
+        nsgnew = nsg
+        IF(noncolin) THEN
+           CALL write_nsg_nc()
+        ELSE
+           CALL write_nsg()
+        ENDIF
+     ENDIF
      !
   END IF
   !

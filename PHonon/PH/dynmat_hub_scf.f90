@@ -51,7 +51,8 @@ SUBROUTINE dynmat_hub_scf (irr, nu_i0, nper)
   USE qpoint,        ONLY : nksq, ikks, ikqs
   USE eqv,           ONLY : dpsi
   USE wvfct,         ONLY : npwx, nbnd
-  USE control_lr,    ONLY : lgamma, rec_code_read
+  USE control_lr,    ONLY : lgamma
+  USE control_ph,    ONLY : rec_code_read
   USE units_lr,      ONLY : iuwfc, lrwfc, iudwf, lrdwf
   USE wavefunctions, ONLY : evc
   USE klist,         ONLY : wk, lgauss, ltetra, ngk, igk_k
@@ -83,6 +84,7 @@ SUBROUTINE dynmat_hub_scf (irr, nu_i0, nper)
                               dvqhbar_orth_lm(:,:,:,:), aux1(:,:,:), dyn1_test(:,:) 
   REAL(DP), ALLOCATABLE :: wgg(:,:,:)
   COMPLEX(DP) :: dvi, prj, prj_orth
+  COMPLEX(DP), EXTERNAL :: ZDOTC   
   LOGICAL :: lmetq0   ! .true. if q=0 for a metal
   ! 
   CALL start_clock( 'dynmat_hub_scf' )
@@ -118,7 +120,7 @@ SUBROUTINE dynmat_hub_scf (irr, nu_i0, nper)
   !
   IF (rec_code_read==10) THEN
      !WRITE(stdout,*) 'rec_code_read', rec_code_read
-     CALL dnsq_scf (nper, lmetq0)
+     CALL dnsq_scf (nper, lmetq0, nu_i0, irr, .true.)  
   ENDIF
   !
   ! We need a sum over all k points 
@@ -171,11 +173,11 @@ SUBROUTINE dynmat_hub_scf (irr, nu_i0, nper)
                     DO ibnd = 1, nbnd
                        !
                        !          from E_Hub alone
-                       prj_orth = dot_product (dpsi_orth_cart(1:npwq,ibnd,jcar,nap), &
-                                                 dvqhbar_orth(1:npwq,ibnd,icar,na))+ & 
-                       !          extra term      
-                                  dot_product (dvqhbar_orth_lm(1:npwq,ibnd,jcar,nap),&
-                                               dpsi_orth_cart( 1:npwq,ibnd,icar,na))
+                       prj_orth = ZDOTC (npwq, dpsi_orth_cart(:,ibnd,jcar,nap), 1,  &
+                                               dvqhbar_orth(:,ibnd,icar,na), 1)   + & 
+                       !          extra term     
+                                  ZDOTC (npwq, dvqhbar_orth_lm(:,ibnd,jcar,nap), 1, &
+                                               dpsi_orth_cart(:,ibnd,icar,na), 1)
                        ! 
                        CALL mp_sum(prj_orth, intra_bgrp_comm) 
                        ! 
@@ -224,7 +226,7 @@ SUBROUTINE dynmat_hub_scf (irr, nu_i0, nper)
            !
            DO ibnd = 1, nbnd
               !
-              prj = dot_product  (dpsi(1:npwq,ibnd), aux1(1:npwq,ibnd,imode))
+              prj = ZDOTC (npwq, dpsi(:,ibnd), 1, aux1(:,ibnd,imode), 1)
                           
               CALL mp_sum (prj, intra_bgrp_comm) 
               !

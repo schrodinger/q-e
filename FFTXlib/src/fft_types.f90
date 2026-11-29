@@ -399,14 +399,8 @@ CONTAINS
     IF ( ALLOCATED( desc%tg_sdsp ) )DEALLOCATE( desc%tg_sdsp )
     IF ( ALLOCATED( desc%tg_rdsp ) )DEALLOCATE( desc%tg_rdsp )
 
-    IF ( ALLOCATED( desc%nl ) ) THEN
-       !$acc exit data delete(desc,desc%nl)
-       DEALLOCATE( desc%nl )
-    ENDIF
-    IF ( ALLOCATED( desc%nlm ) ) THEN
-       !$acc exit data delete(desc%nlm)
-       DEALLOCATE( desc%nlm )
-    ENDIF
+    IF ( ALLOCATED( desc%nl ) )  DEALLOCATE( desc%nl )
+    IF ( ALLOCATED( desc%nlm ) ) DEALLOCATE( desc%nlm )
 
 #if defined(__CUDA)
     IF ( ALLOCATED( desc%ismap_d ) )   DEALLOCATE( desc%ismap_d )
@@ -624,12 +618,10 @@ CONTAINS
     IF( size( desc%iplp ) < ( nr1x ) .or. size( desc%iplw ) < ( nr1x ) ) &
       CALL fftx_error__( ' fft_type_set ', ' wrong descriptor dimensions, ipl ', 5 )
 
-    IF( desc%my_nr3p == 0 .and. ( .not. desc%use_pencil_decomposition ) ) THEN
-      WRITE( stderr , '(/5x,"Too few processes for given FFT dimensions: (",i4,",",i4,",",i4,")")') &
-                         desc%nr1, desc%nr2, desc%nr3
+    IF( desc%my_nr3p == 0 .and. ( .not. desc%use_pencil_decomposition ) ) &
       CALL fftx_error__( ' fft_type_set ', &
                          ' there are processes with no planes. Use pencil decomposition (-pd .true.) ', 6 )
-    END IF
+
     !
     !  1. Temporarily store in the array "desc%isind" the index of the processor
     !     that own the corresponding stick (index of proc starting from 1)

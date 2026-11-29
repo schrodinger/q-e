@@ -1,9 +1,7 @@
 # Makefile for PWCOND
-sinclude ../make.inc
+# Adapted from TDDFPT main Makefile
 
-# see comments in file tldeps for explanations
-include ../install/tldeps
-TLDEPS=pwlibs
+default: all
 
 all:
 	( cd src ; $(MAKE) all || exit 1 )

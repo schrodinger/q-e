@@ -1,19 +1,17 @@
 # Makefile for KCW
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs lrmods
-include ../install/tldeps
+default: all
 
 all: kcw pp
 
-kcw: kcwlib
+kcw: kcw-lib
 	( cd src ; $(MAKE) all || exit 1 )
 
-kcwlib:
-	( cd src ; $(MAKE) kcwlib || exit 1 )
+kcw-lib:
+	( cd src ; $(MAKE) libs-kcw || exit 1 )
 
-pp: kcwlib
+pp: kcw-lib
 	( cd PP ; $(MAKE) all || exit 1 )
 
 clean: kcw_clean pp_clean

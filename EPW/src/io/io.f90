@@ -1,5 +1,4 @@
   !
-  ! Copyright (C) 2023-2026 EPW-Collaboration
   ! Copyright (C) 2016-2023 EPW-Collaboration
   ! Copyright (C) 2010-2016 Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
   !
@@ -60,13 +59,8 @@
     !! Mode index
     INTEGER :: ip
     !! REal space index (either nrr_k or nq)
-    INTEGER :: ierr
-    !! Error index
-    COMPLEX(KIND = DP), ALLOCATABLE :: aux(:)
+    COMPLEX(KIND = DP):: aux(nbnd * nbnd * np * nmodes)
     !! 1-D vector to store the matrix elements.
-    !
-    ALLOCATE(aux(nbnd * nbnd * np * nmodes), STAT = ierr)
-    IF (ierr /= 0) CALL errore('rwepmatw', 'Error allocating aux', 1)
     !
     lrec = 2 * nbnd * nbnd * np * nmodes
     !
@@ -113,9 +107,6 @@
       !
     ENDIF
     !
-    DEALLOCATE(aux, STAT = ierr)
-    IF (ierr /= 0) CALL errore('rwepmatw', 'Error deallocating aux', 1)
-    !
     !----------------------------------------------------------------------
     END SUBROUTINE rwepmatw
     !----------------------------------------------------------------------
@@ -126,33 +117,23 @@
     !!
     !! Routine to write files on real-space grid for fine grid interpolation
     !!
-    USE kinds,            ONLY : DP
-    USE input,            ONLY : nbndsub, eig_read, etf_mem, lifc, lwfpt, lsda
-    USE pwcom,            ONLY : ef, nelec
-    USE klist,            ONLY : degauss, ngauss
-    USE global_var,       ONLY : chw, rdw, cdmew, cvmew, chw_ks, zstar, epsi, &
-                                 epmatwp, crrw, L, do_cutoff_2D_epw, dwmatwe, &
-                                 cpmew, nbndskip, irn_start, irn_stop, nirn_loc,&
-                                 nirg_loc, imode_start
-    USE ions_base,        ONLY : amass, ityp, nat, tau
-    USE cell_base,        ONLY : at, bg, omega, alat
-    USE modes,            ONLY : nmodes
-    USE io_var,           ONLY : epwdata, iundmedata, iunvmedata, iunksdata, &
-                                 iunepmatwp, crystal, iudwwe, iupmwe
+    USE kinds,     ONLY : DP
+    USE input,     ONLY : nbndsub, eig_read, etf_mem, lifc, lwfpt
+    USE pwcom,     ONLY : ef, nelec
+    USE global_var,ONLY : chw, rdw, cdmew, cvmew, chw_ks, zstar, epsi, &
+                          epmatwp, crrw, L, do_cutoff_2D_epw, dwmatwe, cpmew, &
+                          nbndskip
+    USE ions_base, ONLY : amass, ityp, nat, tau
+    USE cell_base, ONLY : at, bg, omega, alat
+    USE modes,     ONLY : nmodes
+    USE io_var,    ONLY : epwdata, iundmedata, iunvmedata, iunksdata, iunepmatwp, &
+                          crystal, iudwwe, iupmwe
     USE noncollin_module, ONLY : noncolin
-    USE io_files,         ONLY : prefix, diropn, tmp_dir
-    USE ep_constants,     ONLY : czero
-    USE mp,               ONLY : mp_barrier
-    USE mp_global,        ONLY : my_pool_id, my_image_id, inter_image_comm
-    USE mp_world,         ONLY : mpime, world_comm
-    USE io_global,        ONLY : ionode_id, stdout, ionode, meta_ionode
-    USE mp_pools,         ONLY : inter_pool_comm
-    USE ldaU,             ONLY : lda_plus_u, lda_plus_u_kind
-#if defined(__MPI)
-    USE parallel_include, ONLY : MPI_OFFSET_KIND, MPI_DOUBLE_COMPLEX, &
-                                 MPI_MODE_CREATE, MPI_MODE_WRONLY, &
-                                 MPI_INFO_NULL, MPI_STATUS_IGNORE       
-#endif
+    USE io_files,  ONLY : prefix, diropn, tmp_dir
+    USE ep_constants,      ONLY : czero
+    USE mp,        ONLY : mp_barrier
+    USE mp_world,  ONLY : mpime
+    USE io_global, ONLY : ionode_id, stdout
     !
     IMPLICIT NONE
     !
@@ -168,8 +149,6 @@
     ! Local variables
     CHARACTER(LEN = 256) :: filint
     !! Name of the file
-    CHARACTER(LEN = 256) :: fnm
-    !! buffer file name
     LOGICAL             :: exst
     !! The file exists
     INTEGER :: ibnd, jbnd
@@ -190,31 +169,15 @@
     !! Error index
     REAL(KIND = DP) :: dummy
     !! Dummy variable
-#if defined(__MPI)
-    INTEGER(KIND = MPI_OFFSET_KIND) :: epmatwp_offset
-    !! Offset for parallel reading epmatwp 
-    INTEGER :: epmatwp_block_dtype
-    !! MPI block datatype for parallel reading epmatwp
-#endif
     !
     WRITE(stdout,'(/5x,"Writing Hamiltonian, Dynamical matrix and EP vertex in Wann rep to file"/)')
     !
-    IF (meta_ionode) THEN
+    IF (mpime == ionode_id) THEN
       !
-      fnm = 'epwdata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'epwdata.down.fmt'
-      OPEN(UNIT = epwdata, FILE = TRIM(fnm))
-      fnm = 'crystal.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'crystal.down.fmt'
-      OPEN(UNIT = crystal, FILE = TRIM(fnm))
-      fnm = 'vmedata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'vmedata.down.fmt'
-      OPEN(UNIT = iunvmedata, FILE = TRIM(fnm))
-      fnm = 'dmedata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'dmedata.down.fmt'
-      OPEN(UNIT = iundmedata, FILE = TRIM(fnm))
-      fnm = 'ksdata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'ksdata.down.fmt'
+      OPEN(UNIT = epwdata, FILE = 'epwdata.fmt')
+      OPEN(UNIT = crystal, FILE = 'crystal.fmt')
+      OPEN(UNIT = iunvmedata, FILE = 'vmedata.fmt')
+      OPEN(UNIT = iundmedata, FILE = 'dmedata.fmt')
       IF (eig_read) OPEN(UNIT = iunksdata, FILE = 'ksdata.fmt')
       WRITE(crystal,*) nat
       WRITE(crystal,*) nmodes
@@ -230,9 +193,6 @@
       WRITE(crystal,*) do_cutoff_2D_epw
       WRITE(crystal,*) w_centers
       WRITE(crystal,*) L
-      WRITE(crystal,*) degauss
-      WRITE(crystal,*) ngauss
-      WRITE(crystal,*) lda_plus_u
       !
       WRITE(epwdata,*) ef
       WRITE(epwdata,*) nbndsub, nrr_k, nmodes, nrr_q, nrr_g
@@ -272,6 +232,29 @@
         ENDDO
       ENDIF
       !
+      IF (etf_mem == 0) THEN
+        ! SP: The call to epmatwp is now inside the loop
+        !     This is important as otherwise the lrepmatw INTEGER
+        !     could become too large for integer(kind=4).
+        !     Note that in Fortran the record length has to be a integer
+        !     of kind 4.
+        lrepmatw = 2 * nbndsub * nbndsub * nrr_k * nmodes
+        filint   = TRIM(tmp_dir) // TRIM(prefix)//'.epmatwp'
+        INQUIRE(IOLENGTH = direct_io_factor) dummy
+        unf_recl = direct_io_factor * INT(lrepmatw, KIND = KIND(unf_recl))
+        IF (unf_recl <= 0) CALL errore('epw_write', 'wrong record length', 3)
+        OPEN(iunepmatwp, FILE = TRIM(ADJUSTL(filint)), IOSTAT = ierr, form='unformatted', &
+             STATUS = 'unknown', ACCESS = 'direct', RECL = unf_recl)
+        IF (ierr /= 0) CALL errore('epw_write', 'error opening ' // TRIM(filint), 1)
+        !
+        !CALL diropn(iunepmatwp, 'epmatwp', lrepmatw, exst)
+        DO irg = 1, nrr_g
+          CALL davcio(epmatwp(:, :, :, :, irg), lrepmatw, iunepmatwp, irg, +1)
+        ENDDO
+        !
+        CLOSE(iunepmatwp)
+      ENDIF
+      !
       ! Sternheimer and hopping correction matrices are written inside the loop
       ! over q-points in ephwann_shuffle
       !
@@ -295,62 +278,7 @@
       CLOSE(iundmedata)
       IF (eig_read) CLOSE(iunksdata)
       !
-    ENDIF ! meta_ionode
-    !
-    IF (etf_mem == 0) THEN
-      filint   = TRIM(tmp_dir) // TRIM(prefix)//'.epmatwp'
-      IF (TRIM(lsda) == 'down') filint = TRIM(tmp_dir) // TRIM(prefix) //'.down.epmatwp'
-      !
-#if defined(__MPI)
-      !
-      CALL MPI_TYPE_CONTIGUOUS((nbndsub**2) * nrr_k, MPI_DOUBLE_COMPLEX, epmatwp_block_dtype, ierr)
-      IF (ierr /= 0) CALL errore('epw_write', 'Error creating epmatwp_block_dtype', 1)
-      !
-      CALL MPI_TYPE_COMMIT(epmatwp_block_dtype, ierr)
-      IF (ierr /= 0) CALL errore('epw_write', 'Error commiting epmatwp_block_dtype', 1)
-      !
-      CALL MPI_FILE_OPEN(inter_pool_comm, filint, MPI_MODE_CREATE + MPI_MODE_WRONLY, &
-        MPI_INFO_NULL, iunepmatwp, ierr)
-      IF (ierr /= 0) CALL errore('epw_write', 'error in MPI_FILE_OPEN', 1)
-      !
-      epmatwp_offset = 2_MPI_OFFSET_KIND * 8_MPI_OFFSET_KIND * &
-                                  INT(nbndsub , KIND = MPI_OFFSET_KIND) * &
-                                  INT(nbndsub , KIND = MPI_OFFSET_KIND) * &
-                                  INT(nrr_k, KIND = MPI_OFFSET_KIND) * &
-                                  INT(irn_start - 1, KIND = MPI_OFFSET_KIND)
-      !
-      imode_start = MOD(irn_start - 1, nmodes) + 1
-      CALL MPI_FILE_WRITE_AT_ALL(iunepmatwp, epmatwp_offset, epmatwp(1, 1, 1, imode_start, 1), &
-        nirn_loc, epmatwp_block_dtype, MPI_STATUS_IGNORE, ierr)
-      IF (ierr /= 0) CALL errore('epw_write', 'Error writing epmatwp', 1)
-      !
-      CALL MPI_FILE_CLOSE(iunepmatwp, ierr)
-      IF (ierr /= 0) CALL errore('epw_write', 'Error closing epmatwp', 1)
-      !
-      CALL MPI_TYPE_FREE(epmatwp_block_dtype, ierr)
-      IF (ierr /= 0) CALL errore('epw_write', 'Error freeing epmatwp_block_dtype', 1)
-#else
-      ! SP: The call to epmatwp is now inside the loop
-      !     This is important as otherwise the lrepmatw INTEGER
-      !     could become too large for integer(kind=4).
-      !     Note that in Fortran the record length has to be a integer
-      !     of kind 4.
-      lrepmatw = 2 * nbndsub * nbndsub * nrr_k * nmodes
-      INQUIRE(IOLENGTH = direct_io_factor) dummy
-      unf_recl = direct_io_factor * INT(lrepmatw, KIND = KIND(unf_recl))
-      IF (unf_recl <= 0) CALL errore('epw_write', 'wrong record length', 3)
-      OPEN(iunepmatwp, FILE = TRIM(ADJUSTL(filint)), IOSTAT = ierr, form='unformatted', &
-          STATUS = 'unknown', ACCESS = 'direct', RECL = unf_recl)
-      IF (ierr /= 0) CALL errore('epw_write', 'error opening ' // TRIM(filint), 1)
-      !
-      !CALL diropn(iunepmatwp, 'epmatwp', lrepmatw, exst)
-      DO irg = 1, nrr_g
-        CALL davcio(epmatwp(:, :, :, :, irg), lrepmatw, iunepmatwp, irg, +1)
-      ENDDO
-      !
-      CLOSE(iunepmatwp)
-#endif
-    ENDIF
+    ENDIF ! ionode
     !--------------------------------------------------------------------------------
     END SUBROUTINE epw_write
     !--------------------------------------------------------------------------------
@@ -362,29 +290,29 @@
     !! Routine to read the real space quantities for fine grid interpolation
     !!
     USE kinds,     ONLY : DP
-    USE input,     ONLY : nbndsub, eig_read, etf_mem, lifc, lwfpt, lsda
+    USE input,     ONLY : nbndsub, eig_read, etf_mem, lifc, lwfpt, epw_memdist
     USE pwcom,     ONLY : ef
     USE global_var,ONLY : chw, rdw, epmatwp, cdmew, cvmew, chw_ks, zstar, &
-                          epsi, crrw, dwmatwe, cpmew, epmatwp_dist,       &
-                          irn_start, irn_stop, nirn_loc, nirg_loc, imode_start
+                          epsi, crrw, dwmatwe, cpmew, epmatwp_dist
     USE ions_base, ONLY : nat
     USE modes,     ONLY : nmodes
-    USE io_global, ONLY : stdout, meta_ionode, meta_ionode_id
+    USE io_global, ONLY : stdout
     USE io_files,  ONLY : prefix, diropn, tmp_dir
     USE io_var,    ONLY : epwdata, iundmedata, iunvmedata, iunksdata, &
                           iunepmatwp, iudwwe, iupmwe
     USE ep_constants,     ONLY : czero, zero, eps10
+    USE parallelism,      ONLY : para_bounds
 #if defined(__MPI)
-    USE parallel_include, ONLY : MPI_OFFSET_KIND, MPI_DOUBLE_COMPLEX, &
-                                 MPI_MODE_CREATE, MPI_MODE_RDONLY, &
-                                 MPI_INFO_NULL, MPI_STATUS_IGNORE
+    USE parallel_include, ONLY : MPI_OFFSET_KIND, MPI_MODE_RDONLY, MPI_DOUBLE_PRECISION, &
+                                 MPI_STATUS_IGNORE, MPI_MODE_WRONLY, MPI_MODE_CREATE, MPI_INFO_NULL
 #endif
 #if defined(__NAG)
     USE f90_unix_io,ONLY : flush
 #endif
+    USE io_global, ONLY : ionode_id
     USE mp,        ONLY : mp_barrier, mp_bcast
-    USE mp_world,  ONLY : world_comm
-    USE mp_images, ONLY : inter_image_comm, intra_image_comm, my_image_id
+    USE mp_global, ONLY : world_comm
+    USE mp_world,  ONLY : mpime
 
     !
     IMPLICIT NONE
@@ -400,8 +328,6 @@
     !
     CHARACTER(LEN = 256) :: filint
     !! Name of the file
-    CHARACTER(LEN = 256) :: fnm
-    !! Buffer file name
     LOGICAL :: exst
     !! The file exists
     INTEGER :: ibnd, jbnd
@@ -410,6 +336,8 @@
     !! Mode index
     INTEGER :: irk, irq, irg
     !! WS-vector index (electrons, phonons, and electron-phonon)
+    INTEGER :: ir_start, ir_stop
+    !! locally start and end points of WS-vector index (electrons, phonons, and electron-phonon)
     INTEGER :: ipol
     !! Cartesian direction (polarison direction)
     INTEGER :: lrepmatw
@@ -425,11 +353,19 @@
     REAL(KIND = DP) :: dummy
     !! Dummy variable
 #if defined(__MPI)
+    INTEGER(KIND = MPI_OFFSET_KIND) :: epmatwp_recl
+    !! Record length for parallel reading epmatwp 
     INTEGER(KIND = MPI_OFFSET_KIND) :: epmatwp_offset
-    !! Offset for parallel reading epmatwp 
-    INTEGER :: epmatwp_block_dtype
-    !! MPI block datatype for parallel reading epmatwp
 #endif
+    !! Offset for parallel reading epmatwp 
+    INTEGER :: irn
+    !! Mode*WS-vector Index
+    INTEGER :: irn_loc
+    !! Mode*WS-vector Index in local
+    INTEGER :: nirn_loc
+    !! Number of Mode*WS-vector Index in the local
+
+
     !
     WRITE(stdout,'(/5x,"Reading Hamiltonian, Dynamical matrix and EP vertex in Wann rep from file"/)')
     FLUSH(stdout)
@@ -440,37 +376,29 @@
     ALLOCATE(epsi(3, 3), STAT = ierr)
     IF (ierr /= 0) CALL errore('epw_read', 'Error allocating epsi', 1)
     !
-    IF (meta_ionode) THEN
+    IF (mpime == ionode_id) THEN
       !
-      fnm = 'epwdata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'epwdata.down.fmt'
-      OPEN(UNIT = epwdata, FILE = TRIM(fnm), STATUS = 'old', IOSTAT = ios)
+      OPEN(UNIT = epwdata, FILE = 'epwdata.fmt', STATUS = 'old', IOSTAT = ios)
       IF (ios /= 0) CALL errore ('epw_read', 'error opening epwdata.fmt', epwdata)
-      fnm = 'ksdata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'ksdata.down.fmt'
-      IF (eig_read) OPEN(UNIT = iunksdata, FILE = TRIM(fnm), STATUS = 'old', IOSTAT = ios)
+      IF (eig_read) OPEN(UNIT = iunksdata, FILE = 'ksdata.fmt', STATUS = 'old', IOSTAT = ios)
       IF (eig_read .AND. ios /= 0) CALL errore ('epw_read', 'error opening ksdata.fmt', iunksdata)
-      fnm = 'vmedata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'vmedata.down.fmt'
-      OPEN(UNIT = iunvmedata, FILE = TRIM(fnm), STATUS = 'old', IOSTAT = ios)
+      OPEN(UNIT = iunvmedata, FILE = 'vmedata.fmt', STATUS = 'old', IOSTAT = ios)
       IF (ios /= 0) CALL errore ('epw_read', 'error opening vmedata.fmt', iunvmedata)
-      fnm = 'dmedata.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'dmedata.down.fmt'
-      OPEN(UNIT = iundmedata, FILE = TRIM(fnm), STATUS = 'old', IOSTAT = ios)
+      OPEN(UNIT = iundmedata, FILE = 'dmedata.fmt', STATUS = 'old', IOSTAT = ios)
       IF (ios /= 0) CALL errore ('epw_read', 'error opening dmedata.fmt', iundmedata)
       READ(epwdata,*) ef
       READ(epwdata,*) nbndsub, nrr_k, nmodes, nrr_q, nrr_g
       READ(epwdata,*) zstar, epsi
       !
     ENDIF
-    CALL mp_bcast(ef,      meta_ionode_id, world_comm)
-    CALL mp_bcast(nbndsub, meta_ionode_id, world_comm)
-    CALL mp_bcast(nrr_k,   meta_ionode_id, world_comm)
-    CALL mp_bcast(nmodes,  meta_ionode_id, world_comm)
-    CALL mp_bcast(nrr_q,   meta_ionode_id, world_comm)
-    CALL mp_bcast(nrr_g,   meta_ionode_id, world_comm)
-    CALL mp_bcast(zstar,   meta_ionode_id, world_comm)
-    CALL mp_bcast(epsi,    meta_ionode_id, world_comm)
+    CALL mp_bcast(ef,      ionode_id, world_comm)
+    CALL mp_bcast(nbndsub, ionode_id, world_comm)
+    CALL mp_bcast(nrr_k,   ionode_id, world_comm)
+    CALL mp_bcast(nmodes,  ionode_id, world_comm)
+    CALL mp_bcast(nrr_q,   ionode_id, world_comm)
+    CALL mp_bcast(nrr_g,   ionode_id, world_comm)
+    CALL mp_bcast(zstar,   ionode_id, world_comm)
+    CALL mp_bcast(epsi,    ionode_id, world_comm)
     !
     ALLOCATE(chw(nbndsub, nbndsub, nrr_k), STAT = ierr)
     IF (ierr /= 0) CALL errore('epw_read', 'Error allocating chw', 1)
@@ -491,7 +419,7 @@
     crrw(:, :, :, :) = czero
     cdmew(:, :, :, :) = czero
     !
-    IF (meta_ionode) THEN
+    IF (mpime == ionode_id) THEN
       !
       DO ibnd = 1, nbndsub
         DO jbnd = 1, nbndsub
@@ -517,10 +445,10 @@
       !
     ENDIF
     !
-    CALL mp_bcast(chw, meta_ionode_id, world_comm)
+    CALL mp_bcast(chw, ionode_id, world_comm)
     !
-    IF (eig_read) CALL mp_bcast(chw_ks, meta_ionode_id, world_comm)
-    CALL mp_bcast(rdw, meta_ionode_id, world_comm)
+    IF (eig_read) CALL mp_bcast(chw_ks, ionode_id, world_comm)
+    CALL mp_bcast(rdw, ionode_id, world_comm)
     IF (lifc) THEN
       ! HM: If lifc=true was used in the previous calculation,
       !     the rdw should be zero.
@@ -537,88 +465,78 @@
       ENDIF
     ENDIF
     !
-    CALL mp_bcast(cvmew, meta_ionode_id, world_comm)
-    CALL mp_bcast(crrw, meta_ionode_id, world_comm)
-    CALL mp_bcast(cdmew, meta_ionode_id, world_comm)
+    CALL mp_bcast(cvmew, ionode_id, world_comm)
+    CALL mp_bcast(crrw, ionode_id, world_comm)
+    CALL mp_bcast(cdmew, ionode_id, world_comm)
     !
     IF (lifc) THEN
       CALL read_ifc_epw
     ENDIF
     !
     IF (etf_mem == 0) THEN
-      !
-      filint = TRIM(tmp_dir) // TRIM(prefix) // '.epmatwp'
-      IF (TRIM(lsda) == 'down') filint = TRIM(tmp_dir) // TRIM(prefix) // '.down.epmatwp'
-      !
-#if defined(__MPI)
-      !
-      ALLOCATE(epmatwp(nbndsub, nbndsub, nrr_k, nmodes, nirg_loc), STAT = ierr)
-      IF (ierr /= 0) CALL errore('epw_read', 'Error allocating epmatwp', 1)
-      epmatwp = czero
-      !
-      CALL MPI_TYPE_CONTIGUOUS((nbndsub**2) * nrr_k, MPI_DOUBLE_COMPLEX, epmatwp_block_dtype, ierr)
-      IF (ierr /= 0) CALL errore('epw_read', 'Error creating epmatwp_block_dtype', 1)
-      !
-      CALL MPI_TYPE_COMMIT(epmatwp_block_dtype, ierr)
-      IF (ierr /= 0) CALL errore('epw_read', 'Error commiting epmatwp_block_dtype', 1)
-      !
-      IF (my_image_id == meta_ionode_id) THEN
+      IF (.NOT. epw_memdist) THEN
+        ALLOCATE(epmatwp(nbndsub, nbndsub, nrr_k, nmodes, nrr_g), STAT = ierr)
+        IF (ierr /= 0) CALL errore('epw_read', 'Error allocating epmatwp', 1)
+        epmatwp = czero
+        IF (mpime == ionode_id) THEN
+          ! SP: The call to epmatwp is now inside the loop
+          !     This is important as otherwise the lrepmatw INTEGER
+          !     could become too large for integer(kind=4).
+          !     Note that in Fortran the record length has to be a integer
+          !     of kind 4.
+          lrepmatw = 2 * nbndsub * nbndsub * nrr_k * nmodes
+          filint   = TRIM(tmp_dir) // TRIM(prefix)//'.epmatwp'
+          !
+          INQUIRE(IOLENGTH = direct_io_factor) dummy
+          unf_recl = direct_io_factor * INT(lrepmatw, KIND = KIND(unf_recl))
+          IF (unf_recl <= 0) CALL errore('epw_read', 'wrong record length', 3)
+          OPEN(iunepmatwp, FILE = TRIM(ADJUSTL(filint)), IOSTAT = ierr, FORM = 'unformatted', &
+              STATUS = 'unknown', ACCESS = 'direct', RECL = unf_recl)
+          IF (ierr /= 0) CALL errore('epw_read', 'error opening ' // TRIM(filint), 1)
+          !
+          DO irg = 1, nrr_g
+            CALL davcio(epmatwp(:, :, :, :, irg), lrepmatw, iunepmatwp, irg, -1)
+          ENDDO
+          !
+          CLOSE(iunepmatwp)
+        ENDIF
         !
-        CALL MPI_FILE_OPEN(intra_image_comm, filint, MPI_MODE_RDONLY, MPI_INFO_NULL, iunepmatwp, ierr)
+        CALL mp_bcast(epmatwp, ionode_id, world_comm)
+        !
+      ELSE ! epw_memdist
+#if defined(__MPI)
+        !
+        WRITE(stdout,'(/5x,"EP vertexes are distributed into MPI processes"/)')
+        FLUSH(stdout)
+        !
+        CALL para_bounds(ir_start, ir_stop, nrr_g * nmodes)
+        nirn_loc = ir_stop - ir_start + 1
+        !
+        epmatwp_recl = 2_MPI_OFFSET_KIND * INT(nbndsub , KIND = MPI_OFFSET_KIND) * &
+                                           INT(nbndsub , KIND = MPI_OFFSET_KIND) * &
+                                           INT(nrr_k, KIND = MPI_OFFSET_KIND) * &
+                                           INT(nirn_loc, KIND = MPI_OFFSET_KIND)
+        !
+        ALLOCATE(epmatwp_dist(nbndsub, nbndsub, nrr_k, nirn_loc), STAT = ierr)
+        IF (ierr /= 0) CALL errore('epw_read', 'Error allocating epmatwp_dist', 1)
+        epmatwp_dist = czero
+        !
+        filint = TRIM(tmp_dir) // TRIM(prefix) // '.epmatwp'
+        CALL MPI_FILE_OPEN(world_comm, filint, MPI_MODE_RDONLY, MPI_INFO_NULL, iunepmatwp, ierr)
         IF (ierr /= 0) CALL errore('epw_read', 'error in MPI_FILE_OPEN', 1)
         !
         epmatwp_offset = 2_MPI_OFFSET_KIND * 8_MPI_OFFSET_KIND * &
                                     INT(nbndsub , KIND = MPI_OFFSET_KIND) * &
                                     INT(nbndsub , KIND = MPI_OFFSET_KIND) * &
                                     INT(nrr_k, KIND = MPI_OFFSET_KIND) * &
-                                    INT(irn_start - 1, KIND = MPI_OFFSET_KIND)
-        !
-        imode_start = MOD(irn_start - 1, nmodes) + 1
-        CALL MPI_FILE_READ_AT_ALL(iunepmatwp, epmatwp_offset, epmatwp(1, 1, 1, imode_start, 1), &
-          nirn_loc, epmatwp_block_dtype, MPI_STATUS_IGNORE, ierr)
-        IF (ierr /= 0) CALL errore('epw_read', 'Error reading epmatwp', 1)
-        !
+                                    INT(ir_start - 1, KIND = MPI_OFFSET_KIND)
+        CALL MPI_FILE_READ_AT_ALL(iunepmatwp, epmatwp_offset, epmatwp_dist, &
+                                  epmatwp_recl, MPI_DOUBLE_PRECISION, MPI_STATUS_IGNORE, ierr)
         CALL MPI_FILE_CLOSE(iunepmatwp, ierr)
-        IF (ierr /= 0) CALL errore('epw_read', 'Error closing epmatwp', 1)
-        !
-        WRITE(stdout,'(/5x,"EP vertexes are distributed across pools"/)')
-      FLUSH(stdout)
-        !
-      ENDIF
-      !
-      ! WARNING: epmatwp may exceed 2GB.
-      !          mp_bcast provided by QE can silently fail for large arrays 
-      !          because of 32-bit count and message size limits.
-      !          Do NOT use mp_bcast for epmatwp.
-      CALL MPI_BCAST(epmatwp, nmodes * nirg_loc, epmatwp_block_dtype, &
-                     meta_ionode_id, inter_image_comm, ierr)
-      IF (ierr /= 0) CALL errore('epw_read', 'Error broadcasting epmatwp', ierr)
-      !
-      CALL MPI_TYPE_FREE(epmatwp_block_dtype, ierr)
-      IF (ierr /= 0) CALL errore('epw_read', 'Error freeing epmatwp_block_dtype', 1)
-      !
 #else
-      ! SP: The call to epmatwp is now inside the loop
-      !     This is important as otherwise the lrepmatw INTEGER
-      !     could become too large for integer(kind=4).
-      !     Note that in Fortran the record length has to be a integer
-      !     of kind 4.
-      lrepmatw = 2 * nbndsub * nbndsub * nrr_k * nmodes
-      !
-      INQUIRE(IOLENGTH = direct_io_factor) dummy
-      unf_recl = direct_io_factor * INT(lrepmatw, KIND = KIND(unf_recl))
-      IF (unf_recl <= 0) CALL errore('epw_read', 'wrong record length', 3)
-      OPEN(iunepmatwp, FILE = TRIM(ADJUSTL(filint)), IOSTAT = ierr, FORM = 'unformatted', &
-          STATUS = 'unknown', ACCESS = 'direct', RECL = unf_recl)
-      IF (ierr /= 0) CALL errore('epw_read', 'error opening ' // TRIM(filint), 1)
-      !
-      DO irg = 1, nrr_g
-        CALL davcio(epmatwp(:, :, :, :, irg), lrepmatw, iunepmatwp, irg, -1)
-      ENDDO
-      !
-      CLOSE(iunepmatwp)
+        CALL errore('epw_read', 'Distributed storage of epmatwp can only be used with MPI', 1)
 #endif
-      !
+      ENDIF ! epw_memdist
     ENDIF
     !
     ! Sternheimer and hopping correction matrices are read inside the loop over
@@ -635,7 +553,7 @@
       IF (ierr /= 0) CALL errore('ephwann_shuffle', 'Error allocating dwmatwe', 1)
       dwmatwe = czero
       !
-      IF (meta_ionode) THEN
+      IF (mpime == ionode_id) THEN
         lrepmatw = 2 * nbndsub * nbndsub * nrr_k * 3
         CALL diropn(iupmwe, 'cpmew', lrepmatw, exst)
         CALL davcio(cpmew, lrepmatw, iupmwe, 1, -1)
@@ -647,12 +565,13 @@
         CLOSE(iudwwe)
       ENDIF ! ionode
       !
-      CALL mp_bcast(cpmew, meta_ionode_id, world_comm)
-      CALL mp_bcast(dwmatwe, meta_ionode_id, world_comm)
+      CALL mp_bcast(cpmew, ionode_id, world_comm)
+      CALL mp_bcast(dwmatwe, ionode_id, world_comm)
       !
     ENDIF ! lwfpt
     !
-    IF (meta_ionode) THEN
+    !CALL mp_barrier(inter_pool_comm)
+    IF (mpime == ionode_id) THEN
       CLOSE(epwdata)
       CLOSE(iunvmedata)
       CLOSE(iundmedata)
@@ -672,9 +591,9 @@
     !! Write Wigner-Seitz data for restarts and third-party codes.
     !!
     USE kinds,     ONLY : DP
+    USE io_files,  ONLY : prefix, tmp_dir
     USE io_global, ONLY : ionode
-    USE io_var,    ONLY : iuwigner
-    USE input,     ONLY : lsda
+    USE mp_world,  ONLY : mpime
     !
     IMPLICIT NONE
     !
@@ -695,35 +614,33 @@
     !
     INTEGER :: ir, iw, na
     !! WS-vector, Wannier-function, and atom indices
-    CHARACTER(LEN = 256) :: fnm
-    !! Buffer file name
+    INTEGER :: iuwigner
+    !! File unit
     !
     IF (.NOT. ionode) RETURN
     !
-    fnm = 'wigner.fmt'
-    IF (TRIM(lsda) == 'down') fnm = 'wigner.down.fmt'
-    OPEN(UNIT=iuwigner, FILE= TRIM(fnm), ACTION='write', STATUS='replace')
+    OPEN(NEWUNIT=iuwigner, FILE='wigner.fmt', ACTION='write', STATUS='replace')
     !
-    WRITE(iuwigner, 1) nrr_k, nrr_q, nrr_g, dims, dims2
+    WRITE (iuwigner, 1) nrr_k, nrr_q, nrr_g, dims, dims2
     !
     DO ir = 1, nrr_k
-      WRITE(iuwigner, 2) irvec_k(:, ir), wslen_k(ir)
+      WRITE (iuwigner, 2) irvec_k(:, ir), wslen_k(ir)
       DO iw = 1, dims
-        WRITE(iuwigner, 1) ndegen_k(ir, iw, :)
+        WRITE (iuwigner, 1) ndegen_k(ir, iw, :)
       ENDDO
     ENDDO
     !
     DO ir = 1, nrr_q
-      WRITE(iuwigner, 2) irvec_q(:, ir), wslen_q(ir)
+      WRITE (iuwigner, 2) irvec_q(:, ir), wslen_q(ir)
       DO na = 1, dims2
-        WRITE(iuwigner, 1) ndegen_q(ir, na, :)
+        WRITE (iuwigner, 1) ndegen_q(ir, na, :)
       ENDDO
     ENDDO
     !
     DO ir = 1, nrr_g
-      WRITE(iuwigner, 2) irvec_g(:, ir), wslen_g(ir)
+      WRITE (iuwigner, 2) irvec_g(:, ir), wslen_g(ir)
       DO iw = 1, dims
-        WRITE(iuwigner, 1) ndegen_g(iw, ir, :)
+        WRITE (iuwigner, 1) ndegen_g(iw, ir, :)
       ENDDO
     ENDDO
     !
@@ -744,11 +661,10 @@
     !! Read Wigner-Seitz data during restarts.
     !!
     USE kinds,     ONLY : DP
+    USE io_files,  ONLY : prefix, tmp_dir
     USE io_global, ONLY : ionode, ionode_id
     USE mp,        ONLY : mp_bcast
     USE mp_global, ONLY : world_comm
-    USE io_var,    ONLY : iuwigner
-    USE input,     ONLY : lsda
     !
     IMPLICIT NONE
     !
@@ -769,17 +685,13 @@
     !
     INTEGER :: ir, iw, na
     !! WS-vector, Wannier-function, and atom indices
-    INTEGER :: ierr
-    !! Error status
-    CHARACTER(LEN = 256) :: fnm
-    !! Buffer file name
+    INTEGER :: iuwigner, ierr
+    !! File unit and error status
     !
     IF (ionode) THEN
-      fnm = 'wigner.fmt'
-      IF (TRIM(lsda) == 'down') fnm = 'wigner.down.fmt'
-      OPEN(UNIT=iuwigner, FILE=TRIM(fnm), ACTION='read', STATUS='old')
+      OPEN(NEWUNIT=iuwigner, FILE='wigner.fmt', ACTION='read', STATUS='old')
       !
-      READ(iuwigner, *) nrr_k, nrr_q, nrr_g, dims, dims2
+      READ (iuwigner, *) nrr_k, nrr_q, nrr_g, dims, dims2
     ENDIF
     !
     CALL mp_bcast(nrr_k, ionode_id, world_comm)
@@ -809,23 +721,23 @@
     !
     IF (ionode) THEN
       DO ir = 1, nrr_k
-        READ(iuwigner, *) irvec_k(:, ir), wslen_k(ir)
+        READ (iuwigner, *) irvec_k(:, ir), wslen_k(ir)
         DO iw = 1, dims
-          READ(iuwigner, *) ndegen_k(ir, iw, :)
+          READ (iuwigner, *) ndegen_k(ir, iw, :)
         ENDDO
       ENDDO
       !
       DO ir = 1, nrr_q
-        READ(iuwigner, *) irvec_q(:, ir), wslen_q(ir)
+        READ (iuwigner, *) irvec_q(:, ir), wslen_q(ir)
         DO na = 1, dims2
-          READ(iuwigner, *) ndegen_q(ir, na, :)
+          READ (iuwigner, *) ndegen_q(ir, na, :)
         ENDDO
       ENDDO
       !
       DO ir = 1, nrr_g
-        READ(iuwigner, *) irvec_g(:, ir), wslen_g(ir)
+        READ (iuwigner, *) irvec_g(:, ir), wslen_g(ir)
         DO iw = 1, dims
-          READ(iuwigner, *) ndegen_g(iw, ir, :)
+          READ (iuwigner, *) ndegen_g(iw, ir, :)
         ENDDO
       ENDDO
       !
@@ -859,9 +771,10 @@
     USE input,     ONLY : asr_typ, dvscf_dir, nqc1, nqc2, nqc3
     USE ions_base, ONLY : nat
     USE cell_base, ONLY : ibrav, omega, at, bg, celldm, alat
-    USE io_global, ONLY : stdout, ionode_id
+    USE io_global, ONLY : stdout
     USE io_var,    ONLY : iunifc
     USE noncollin_module, ONLY : nspin_mag
+    USE io_global, ONLY : ionode_id
     USE mp,        ONLY : mp_barrier, mp_bcast
     USE mp_global, ONLY : intra_pool_comm, inter_pool_comm, root_pool
     USE mp_world,  ONLY : mpime, world_comm
@@ -884,7 +797,7 @@
     !!
     CHARACTER(LEN = 256) :: tempfile
     !!
-    CHARACTER(LEN = 6), ALLOCATABLE :: atm(:)
+    CHARACTER(LEN = 3), ALLOCATABLE :: atm(:)
     !!
     INTEGER :: ios
     !!
@@ -1011,7 +924,8 @@
         DO j = 1, 3
           DO na = 1, nat
             DO nb = 1, nat
-              CALL mp_bcast(ifc(:, :, :, i, j, na, nb), ionode_id, world_comm)
+              CALL mp_bcast(ifc(:, :, :, i, j, na, nb), ionode_id, inter_pool_comm)
+              CALL mp_bcast(ifc(:, :, :, i, j, na, nb), root_pool, intra_pool_comm)
             ENDDO
           ENDDO
         ENDDO
@@ -1132,13 +1046,8 @@
     ! (i.e. the rotation axis is (Ox) if axis='1', (Oy) if axis='2' and (Oz) if
     ! axis='3')
     !
-    IF ((asr /= 'simple') .AND. (asr /= 'crystal') .AND. (asr /= 'one-dim') .AND. (asr /= 'zero-dim') &
-       .AND. (asr /= 'no')) THEN
+    IF ((asr /= 'simple') .AND. (asr /= 'crystal') .AND. (asr /= 'one-dim') .AND. (asr /= 'zero-dim')) THEN
       CALL errore('set_asr','invalid Acoustic Sum Rule:' // asr, 1)
-    ENDIF
-    !
-    IF (asr == 'no') THEN
-      WRITE (stdout,'(5x,a)') " WARNING: NO ASR imposed!"
     ENDIF
     !
     IF (asr == 'simple') THEN
@@ -1820,6 +1729,7 @@
     USE fft_base,  ONLY : dfftp
     USE input,     ONLY : dvscf_dir
     USE io_var,    ONLY : iudvscf
+    USE low_lvl,   ONLY : set_ndnmbr
     USE noncollin_module, ONLY : nspin_mag
     !
     IMPLICIT NONE
@@ -1837,7 +1747,7 @@
     !
     CHARACTER(LEN = 256) :: tempfile
     !! Temp file
-    CHARACTER(LEN = 8) :: filelab
+    CHARACTER(LEN = 4) :: filelab
     !! File number
     INTEGER :: unf_recl
     !! Rcl unit
@@ -1850,8 +1760,12 @@
     REAL(KIND = DP) :: dummy
     !! Dummy variable
     !
-    !CALL set_ndnmbr(0, iq, 1, nqc, filelab)
-    WRITE(filelab, '(I0)') iq
+    !  the call to set_ndnmbr is just a trick to get quickly
+    !  a file label by exploiting an existing subroutine
+    !  (if you look at the sub you will find that the original
+    !  purpose was for pools and nodes)
+    !
+    CALL set_ndnmbr(0, iq, 1, nqc, filelab)
     tempfile = TRIM(dvscf_dir) // TRIM(prefix) // '.dvscf_q' // filelab
     INQUIRE(IOLENGTH = unf_recl) dummy
     unf_recl = unf_recl  * lrdrho
@@ -1892,6 +1806,7 @@
     USE units_ph,         ONLY : lint3paw
     USE input,            ONLY : dvscf_dir
     USE io_var,           ONLY : iuint3paw
+    USE low_lvl,          ONLY : set_ndnmbr
     USE uspp_param,       ONLY : nhm
     USE ions_base,        ONLY : nat
     USE noncollin_module, ONLY : nspin_mag
@@ -1911,7 +1826,7 @@
     !
     CHARACTER(LEN = 256) :: tempfile
     !! Temp file
-    CHARACTER(LEN = 8) :: filelab
+    CHARACTER(LEN = 4) :: filelab
     !! File number
     INTEGER :: unf_recl
     !! Rcl unit
@@ -1924,8 +1839,12 @@
     REAL(KIND = DP) :: dummy
     !! Dummy variable
     !
-    !CALL set_ndnmbr(0, iq, 1, nqc, filelab)
-    WRITE(filelab, '(I0)') iq
+    !  the call to set_ndnmbr is just a trick to get quickly
+    !  a file label by exploiting an existing subroutine
+    !  (if you look at the sub you will find that the original
+    !  purpose was for pools and nodes)
+    !
+    CALL set_ndnmbr(0, iq, 1, nqc, filelab)
     tempfile = TRIM(dvscf_dir) // TRIM(prefix) // '.dvscf_paw_q' // filelab
     INQUIRE(IOLENGTH = unf_recl) dummy
     unf_recl = unf_recl  * lint3paw
@@ -1950,124 +1869,6 @@
     !
     !-------------------------------------------------------------
     END SUBROUTINE readint3paw
-    !-------------------------------------------------------------
-    !
-    !-------------------------------------------------------------
-    SUBROUTINE readdnsbare(dnsbare, iq, nqc, hub_lmax)
-    !-------------------------------------------------------------
-    !!
-    !! Open dnsbare files for sequential I/O access.
-    !! Refer to seqopn in Modules/io_files.f90.  
-    !! dnsbare is originally written/read in PHonon/PH/dnsq_bare.f90
-    !
-    !-------------------------------------------------------------
-    USE kinds,            ONLY : DP
-    USE io_files,         ONLY : prefix
-    USE input,            ONLY : dvscf_dir
-    USE io_var,           ONLY : iundnsbare
-    USE uspp_param,       ONLY : nhm
-    USE ions_base,        ONLY : nat
-    USE noncollin_module, ONLY : nspin_mag
-    !
-    IMPLICIT NONE
-    !
-    INTEGER, INTENT(in) :: iq
-    !! the current q-point
-    INTEGER, INTENT(in) :: nqc
-    !! the total number of q-points in the list
-    INTEGER, INTENT(in) :: hub_lmax
-    !! maximum quantum l number of Hubbard corection
-    COMPLEX(KIND = DP), INTENT(inout) :: dnsbare(2*hub_lmax+1, 2*hub_lmax+1, nspin_mag, nat, 3, nat)
-    !! dnsbare is read from file
-    !
-    ! Local variables
-    !
-    CHARACTER(LEN = 256) :: tempfile
-    !! Temp file
-    CHARACTER(LEN = 8) :: filelab
-    !! File number
-    INTEGER :: ios
-    !! Error number
-    LOGICAL :: exst
-    !! true if the file alread exist
-    !
-    WRITE(filelab, '(I0)') iq
-    tempfile = TRIM(dvscf_dir) // TRIM(prefix) // '.dnsbare_q' // filelab
-    INQUIRE(FILE = tempfile, EXIST = exst)
-    IF (.NOT. exst) CALL errore('readdnsbare', 'dnsbare file not found', iundnsbare)
-    !
-    !  open the dnsbare file, read and close
-    !
-    OPEN(UNIT = iundnsbare, FILE = tempfile, FORM = 'formatted', &
-         ACCESS = 'sequential', IOSTAT = ios, STATUS = 'old')
-    IF (ios /= 0) CALL errore('readdnsbare', 'error opening ' // tempfile, iundnsbare)
-    !
-    READ(iundnsbare, *) dnsbare
-    CLOSE(iundnsbare, STATUS = 'keep')
-    !
-    RETURN
-    !
-    !-------------------------------------------------------------
-    END SUBROUTINE readdnsbare
-    !-------------------------------------------------------------
-    !
-    !-------------------------------------------------------------
-    SUBROUTINE readdnsscf(dnsscf, nmodes, iq, nqc, hub_lmax)
-    !-------------------------------------------------------------
-    !!
-    !! Open dnsscf files for sequential I/O access.
-    !! refer to seqopn in Modules/io_files.f90
-    !-------------------------------------------------------------
-    USE kinds,            ONLY : DP
-    USE io_files,         ONLY : prefix
-    USE input,            ONLY : dvscf_dir
-    USE io_var,           ONLY : iundnsscf
-    USE uspp_param,       ONLY : nhm
-    USE ions_base,        ONLY : nat
-    USE noncollin_module, ONLY : nspin_mag
-    !
-    IMPLICIT NONE
-    !
-    INTEGER, INTENT(in) :: nmodes
-    !! Number of modes
-    INTEGER, INTENT(in) :: iq
-    !! the current q-point
-    INTEGER, INTENT(in) :: nqc
-    !! the total number of q-points in the list
-    INTEGER, INTENT(in) :: hub_lmax
-    !! maximum quantum l number of Hubbard corection
-    COMPLEX(KIND = DP), INTENT(inout) :: dnsscf(2*hub_lmax+1, 2*hub_lmax+1, nspin_mag, nat, nmodes)
-    !! dnsscf is read from file
-    !
-    ! Local variables
-    !
-    CHARACTER(LEN = 256) :: tempfile
-    !! Temp file
-    CHARACTER(LEN = 4) :: filelab
-    !! File number
-    INTEGER :: ios
-    !! Error number
-    LOGICAL :: exst
-    !! true if the file alread exist
-    !
-    WRITE(filelab, '(I0)') iq
-    tempfile = TRIM(dvscf_dir) // TRIM(prefix) // '.dnsscf_q' // filelab
-    INQUIRE(FILE = tempfile, EXIST = exst)
-    IF (.NOT. exst) CALL errore('readdnsscf', 'dnsscf file not found', iundnsscf)
-    !
-    !  open the dnsscf file, read and close
-    !
-    OPEN(UNIT = iundnsscf, FILE = tempfile, FORM = 'formatted', &
-         ACCESS = 'sequential', IOSTAT = ios, STATUS = 'old')
-    IF (ios /= 0) CALL errore('readdnsscf', 'error opening ' // tempfile, iundnsscf)
-    !
-    READ(iundnsscf, *) dnsscf
-    CLOSE(iundnsscf, STATUS = 'keep')
-    !
-    RETURN
-    !
-    !-------------------------------------------------------------
-    END SUBROUTINE readdnsscf
     !-------------------------------------------------------------
     !
     !------------------------------------------------------------
@@ -2112,7 +1913,7 @@
     !
     ! Open the wfc file, read and close
     CALL set_ndnmbr(ipool, me_pool, nproc_pool, npool, nd_nmbr0)
-    !print*,'nd_nmbr0 ',nd_nmbr0, me_pool
+    !print*,'nd_nmbr0 ',nd_nmbr0
     !
 #if defined(__MPI)
     tempfile = TRIM(tmp_dir) // TRIM(prefix) // '.wfc' // nd_nmbr0
@@ -2142,13 +1943,12 @@
     !!
     !
     USE kinds,      ONLY : DP
-    USE mp_global,  ONLY : world_comm, inter_pool_comm
+    USE mp_global,  ONLY : world_comm
     USE mp,         ONLY : mp_bcast, mp_max
-    USE io_global,  ONLY : meta_ionode,ionode_id,ionode, meta_ionode_id
+    USE io_global,  ONLY : meta_ionode, meta_ionode_id
     USE io_var,     ONLY : iukgmap
     USE global_var, ONLY : ngxxf, ngxx, ng0vec, shift, gmap, g0vec_all_r
     USE io_files,   ONLY : prefix
-    USE input,      ONLY : lsda
     !
     IMPLICIT NONE
     !
@@ -2170,14 +1970,10 @@
     !! Integer variable for I/O control
     INTEGER :: ierr
     !! Error status
-    CHARACTER(LEN = 256) :: fnm
-    !! Buffer file name
     !
     IF (meta_ionode) THEN
       !
-      fnm = TRIM(prefix) // '.kgmap'
-      IF (TRIM(lsda) == 'down') fnm = TRIM(prefix) // '.down.kgmap'
-      OPEN(iukgmap, FILE = TRIM(fnm), FORM = 'formatted', STATUS = 'old', IOSTAT = ios)
+      OPEN(iukgmap, FILE = TRIM(prefix)//'.kgmap', FORM = 'formatted', STATUS = 'old', IOSTAT = ios)
       IF (ios /=0) CALL errore('readgmap', 'error opening kgmap file', iukgmap)
       !
       READ(iukgmap, *) ngxxf
@@ -2194,14 +1990,14 @@
     !
     ! first node broadcasts ng0vec to all nodes for allocation of gmap
     !
-    CALL mp_bcast(ngxxf, ionode_id, inter_pool_comm)
-    CALL mp_bcast(ng0vec, ionode_id, inter_pool_comm)
+    CALL mp_bcast(ngxxf, meta_ionode_id, world_comm)
+    CALL mp_bcast(ng0vec, meta_ionode_id, world_comm)
     !
     ALLOCATE(gmap(ngxx * ng0vec), STAT = ierr)
     IF (ierr /= 0) CALL errore('readgmap', 'Error allocating gmap', 1)
     gmap(:) = 0
     !
-    IF (ionode) THEN
+    IF (meta_ionode) THEN
        !
       DO ig0 = 1, ng0vec
         READ(iukgmap,*) g0vec_all_r(:,ig0)
@@ -2234,13 +2030,12 @@
     !!
     !
     USE kinds,      ONLY : DP
-    USE mp_global,  ONLY : world_comm, my_image_id, inter_pool_comm
+    USE mp_global,  ONLY : world_comm
     USE mp,         ONLY : mp_bcast
-    USE io_global,  ONLY : meta_ionode, meta_ionode_id, ionode_id, ionode
+    USE io_global,  ONLY : meta_ionode, meta_ionode_id
     USE io_var,     ONLY : iukmap
     USE io_files,   ONLY : prefix
     USE global_var, ONLY : shift
-    USE input,      ONLY : lsda
     !
     IMPLICIT NONE
     !
@@ -2256,18 +2051,10 @@
     !! Temporary indices when reading kmap files
     INTEGER :: ios
     !! Integer variable for I/O control
-    CHARACTER(LEN = 256) :: my_image_id_ch
-    !! Image ID
-    CHARACTER(LEN = 256) :: fnm
-    !! Buffer file name
     !
-    WRITE(my_image_id_ch, "(I0)") my_image_id
-    ! 
-    IF (ionode) THEN
+    IF (meta_ionode) THEN
       !
-      fnm = TRIM(prefix)// '_' // TRIM(my_image_id_ch) //'.kmap'
-      IF (TRIM(lsda) == 'down') fnm = TRIM(prefix) // '_' // TRIM(my_image_id_ch)// '.down.kmap'
-      OPEN(iukmap, FILE = TRIM(fnm), FORM = 'formatted', STATUS = 'old', IOSTAT = ios)
+      OPEN(iukmap, FILE = TRIM(prefix)//'.kmap', FORM = 'formatted', STATUS = 'old', IOSTAT = ios)
       IF (ios /= 0) CALL errore('readkmap', 'error opening kmap file', iukmap)
       DO ik = 1, nkstot
         READ(iukmap,*) ik1, itmp, shift(ik1)
@@ -2278,7 +2065,7 @@
     !
     ! first node broadcasts shift to all nodes
     !
-    CALL mp_bcast(shift, ionode_id, inter_pool_comm)
+    CALL mp_bcast(shift, meta_ionode_id, world_comm)
     !
     !-----------------------------------------------------------------------
     END SUBROUTINE readkmap
@@ -2443,7 +2230,7 @@
     !----------------------------------------------------------------------------
     !----------------------------------------------------------------------------
     SUBROUTINE dynmat_asr(iq_irr, nqc_irr, nq, iq_first, sxq, imq, isq, &
-                                invs, s, irt, rtau, sumr, control)
+                                invs, s, irt, rtau, sumr)
     !-----------------------------------------------------------------------
     !!
     !! read dynamical matrix for the q points, either in plain text or xml.
@@ -2454,24 +2241,22 @@
     use io_files,         ONLY : prefix
     USE cell_base,        ONLY : ibrav, celldm, omega, at, bg
     USE ions_base,        ONLY : amass, tau, nat, ntyp => nsp, ityp
-    USE global_var,       ONLY : dynq, zstar, epsi, wf_temp
+    USE global_var,       ONLY : dynq, zstar, epsi
     USE symm_base,        ONLY : nsym
-    USE input,            ONLY : dvscf_dir, lpolar, nqc1, nqc2, nqc3, exciton, &
-                                 asr_typ
+    USE input,            ONLY : dvscf_dir, lpolar, nqc1, nqc2, nqc3
     USE modes,            ONLY : nmodes
     USE control_flags,    ONLY : iverbosity
     USE noncollin_module, ONLY : nspin_mag
     USE io_global,        ONLY : ionode, stdout, ionode_id, meta_ionode_id
-    USE ep_constants,     ONLY : cone, czero, twopi, rydcm1, eps6, zero, one
+    USE ep_constants,         ONLY : cone, czero, twopi, rydcm1, eps6, zero
     USE io_var,           ONLY : iudyn
+    !USE bloch2wann2r,     ONLY : dynifc2blochc
     USE low_lvl,          ONLY : set_ndnmbr, eqvect_strict
     USE io_dyn_mat,       ONLY : read_dyn_mat_param, read_dyn_mat_header, &
                                  read_dyn_mat, read_dyn_mat_tail
     USE mp_world,         ONLY : mpime
-    USE mp_images,        ONLY : inter_image_comm, nimage
-    USE mp_global,        ONLY : my_pool_id, world_comm, inter_pool_comm
-    USE mp,               ONLY : mp_bcast, mp_sum
-    USE rigid,            ONLY : cdiagh2
+    USE mp_global,        ONLY : world_comm
+    USE mp,               ONLY : mp_bcast
     !
     IMPLICIT NONE
     !
@@ -2486,8 +2271,6 @@
     !! The index of the first qpoint to be read in the uniform q-grid
     INTEGER, INTENT(in) :: imq
     !! Flag which tells whether we have to consider the -q vectors
-    INTEGER, INTENT(in) :: control
-    !! A controller for various logical aspects
     INTEGER, INTENT(in) :: isq(48)
     !! Index of q in the star for a given symmetry.
     INTEGER, INTENT(in) :: invs(48)
@@ -2514,18 +2297,22 @@
     !!
     LOGICAL :: is_xml_file
     !! Is the file XML
-    CHARACTER(LEN = 6), ALLOCATABLE :: atm(:)
-    !! dummy variable for atom types when xml is used
-    CHARACTER(LEN = 6) :: atm_
-    !! dummy variable for atom types when xml is not used
+    CHARACTER(LEN = 3) :: atm
+    !!
     CHARACTER(LEN = 4) :: filelab
     !!
     CHARACTER(LEN = 80) :: line
     !!
     CHARACTER(LEN = 256) :: tempfile
     !!
+    INTEGER :: neig
+    !! The total number of eigenvalues found
     INTEGER :: info
     !! "0" successful exit, "<0" i-th argument had an illegal value, ">0" i eigenvectors failed to converge.
+    INTEGER :: ifail(nmodes)
+    !! Contains the indices of the eigenvectors that failed to converge
+    INTEGER :: iwork(5 * nmodes)
+    !! Integer work array
     INTEGER :: isym
     !! Symmetry number
     INTEGER :: m1, m2, m3
@@ -2582,6 +2369,8 @@
     !!
     INTEGER, PARAMETER :: nrwsx = 200
     !!
+    REAL(KIND = DP) :: rwork(7 * nmodes)
+    !! Real work array
     REAL(KIND = DP) :: arg
     !!
     REAL(KIND = DP) :: aq(3)
@@ -2616,8 +2405,6 @@
     !!
     REAL(KIND = DP) :: amass2(ntypx)
     !!
-    REAL(KIND = DP) :: asr_switch
-    !! A 1/0 variable to switch on/off the ASR
     !REAL(KIND = DP) :: rws(0:3, nrwsx)
     !!
     !REAL(KIND = DP) :: atws(3, 3)
@@ -2632,21 +2419,20 @@
     !!
     COMPLEX(KIND = DP) :: cfac
     !!
+    COMPLEX(KIND = DP) :: cwork(2 * nmodes)
+    !! Complex work array
     COMPLEX(KIND = DP) :: gamma(nmodes, nmodes)
     !! the Gamma matrix for the symmetry operation on the dyn mat
     COMPLEX(KIND = DP) :: dynq_tmp(nmodes, nmodes)
     !!
     COMPLEX(KIND = DP) :: cz1(nmodes, nmodes)
     !!
+    COMPLEX(KIND = DP) :: dynp(nmodes * (nmodes + 1) / 2)
+    !!
     COMPLEX(KIND = DP), ALLOCATABLE :: dyn(:, :, :, :) ! 3,3,nat,nat
     !! Dynamical matrix
     !
     q(:, :) = zero
-    asr_switch = one
-    IF (asr_typ == 'no') THEN
-      asr_switch = zero
-      WRITE(stdout, '(5x,a)') 'WARNING: NO acoustic sum rule imposed.'
-    ENDIF
     !
     ! the call to set_ndnmbr is just a trick to get quickly
     ! a file label by exploiting an existing subroutine
@@ -2663,20 +2449,11 @@
       CALL read_dyn_mat_param(tempfile, ntyp, nat)
       ALLOCATE(m_loc(3, nat), STAT = ierr)
       IF (ierr /= 0) CALL errore('dynmat', 'Error allocating m_loc', 1)
-      ALLOCATE(atm(ntyp), STAT = ierr)
-      IF (ierr /= 0) CALL errore('dynmat', 'Error allocating atm', 1)
-      ALLOCATE(dchi_dtau(3, 3, 3, nat), STAT = ierr)
+      ALLOCATE(dchi_dtau(3, 3, 3,nat), STAT = ierr)
       IF (ierr /= 0) CALL errore('dynmat', 'Error allocating dchi_dtau', 1)
       CALL read_dyn_mat_header(ntyp, nat, ibrav, nspin_mag, &
               celldm, at, bg, omega, atm, amass2, tau, ityp, &
               m_loc, nqs, lrigid, epsi_, zstar_, lraman, dchi_dtau)
-      DEALLOCATE(m_loc, STAT = ierr)
-      IF (ierr /= 0) CALL errore('dynmat', 'Error deallocating m_loc', 1)
-      DEALLOCATE(atm, STAT = ierr)
-      IF (ierr /= 0) CALL errore('dynmat', 'Error deallocating atm', 1)
-      DEALLOCATE(dchi_dtau, STAT = ierr)
-      IF (ierr /= 0) CALL errore('dynmat', 'Error deallocating dchi_dtau', 1)
-      !
       ALLOCATE(dyn(3, 3, nat, nat), STAT = ierr)
       IF (ierr /= 0) CALL errore('dynmat', 'Error allocating dyn', 1)
       IF (ionode) THEN
@@ -2697,8 +2474,7 @@
               sumz = sumz + zstar(i, j, na)
             ENDDO
             DO na = 1,nat
-              zstar(i, j, na) = zstar(i, j, na) - sumz / nat &
-                                * asr_switch
+              zstar(i, j, na) = zstar(i, j, na) - sumz / nat
             ENDDO
           ENDDO
         ENDDO
@@ -2737,7 +2513,6 @@
           IF (lpolar .AND. .NOT. lrigid) CALL errore('dynmat', &
             &'You set lpolar = .TRUE. but did not put epsil = true in the PH calculation at Gamma. ',1)
         ENDIF
-        !
         DO na = 1, nat
           DO ipol = 1, 3
             DO jpol = ipol, 3
@@ -2747,8 +2522,7 @@
                 sumr(2, ipol, na, jpol) = SUM(dynr(2, ipol, na, jpol, :))
               ENDIF
               !
-              dynr(:, ipol, na, jpol, na) = dynr(:, ipol, na, jpol, na) - sumr(:, ipol, na, jpol) &
-                                            * asr_switch
+              dynr(:, ipol, na, jpol, na) = dynr(:, ipol, na, jpol, na) - sumr(:, ipol, na, jpol)
               !
             ENDDO
           ENDDO
@@ -2779,13 +2553,8 @@
       ! Close the dyn file
       CALL read_dyn_mat_tail(nat)
       !
-      IF ((.NOT. ionode) .AND. (control == 1)) THEN
-        sumr(:, :, :, :) = 0.d0
-        zstar(:, :, :) = 0.d0
-        epsi(:, :) = 0.d0
-      ENDIF
     ELSE ! not a xml file
-      IF (my_pool_id == ionode_id) THEN
+      IF (mpime == ionode_id) THEN
         OPEN(UNIT = iudyn, FILE = tempfile, STATUS = 'old', IOSTAT = ios)
         IF (ios /= 0) CALL errore('dynmat_asr', 'opening file' // tempfile, ABS(ios))
         !
@@ -2810,7 +2579,7 @@
           ENDDO
         ENDIF
         DO nt = 1, ntyp
-          READ(iudyn, *) i, atm_, amass_
+          READ(iudyn, *) i, atm, amass_
           IF (nt /=i .OR. ABS(amass_ - amass(nt))  > 1.0d-2) THEN
             WRITE(stdout,*) amass_, amass(nt)
             CALL errore('dynmat_asr', 'inconsistent data', 1)
@@ -2841,6 +2610,7 @@
           READ(iudyn, '(///a)') line
           READ(line(11:80), *) (q(i, iq), i = 1, 3)
           READ(iudyn, '(a)') line
+          !
           DO na = 1, nat
             DO nb = 1, nat
               READ(iudyn, *) naa, nbb
@@ -2864,8 +2634,7 @@
                   sumr(2, ipol, na, jpol) = SUM(dynr(2, ipol, na, jpol, :))
                 ENDIF
                 !
-                dynr(:, ipol, na, jpol, na) = dynr(:, ipol, na, jpol, na) - sumr(:, ipol, na, jpol) &
-                                              * asr_switch
+                dynr(:, ipol, na, jpol, na) = dynr(:, ipol, na, jpol, na) - sumr(:, ipol, na, jpol)
                 !
               ENDDO
             ENDDO
@@ -2917,8 +2686,7 @@
                   sumz = sumz + zstar(i, j, na)
                 ENDDO
                 DO na = 1, nat
-                  zstar(i, j, na) = zstar(i, j, na) - sumz / nat &
-                                    * asr_switch
+                  zstar(i, j, na) = zstar(i, j, na) - sumz / nat
                 ENDDO
               ENDDO
             ENDDO
@@ -2928,17 +2696,13 @@
                'You set lpolar = .TRUE. but did not put epsil = true in the PH calculation at Gamma. ', 1)
           ENDIF
         ENDIF
-        CALL mp_sum(zstar, inter_image_comm)
-        CALL mp_sum(epsi , inter_image_comm)
         CLOSE(iudyn)
       ENDIF ! mpime
-      ! S. Tiwari: commented in v6.1 since they are world summed in ep_coarse_unfolding  
-      !CALL mp_bcast(zstar, ionode_id, inter_pool_comm)
-      !CALL mp_bcast(epsi , ionode_id, inter_pool_comm)
-      !
-      CALL mp_bcast(dynq , ionode_id, inter_pool_comm)
-      CALL mp_bcast(q    , ionode_id, inter_pool_comm)
-      CALL mp_bcast(mq   , ionode_id, inter_pool_comm)
+      CALL mp_bcast(zstar, meta_ionode_id, world_comm)
+      CALL mp_bcast(epsi , meta_ionode_id, world_comm)
+      CALL mp_bcast(dynq , meta_ionode_id, world_comm)
+      CALL mp_bcast(q    , meta_ionode_id, world_comm)
+      CALL mp_bcast(mq   , meta_ionode_id, world_comm)
     ENDIF ! not xml
     !
     !
@@ -3104,12 +2868,13 @@
         !
         DO jmode = 1, nmodes
           DO imode = 1, jmode
-            dynq_tmp(imode, jmode) = &
-              (dynq_tmp(imode, jmode) + CONJG(dynq_tmp(jmode, imode))) / 2.d0
+             dynp(imode + (jmode - 1) * jmode / 2) = &
+                 (dynq_tmp(imode, jmode) + CONJG(dynq_tmp(jmode, imode))) / 2.d0
           ENDDO
         ENDDO
         !
-        CALL cdiagh2(nmodes, dynq_tmp, nmodes, w1, cz1)
+        CALL ZHPEVX('V', 'A', 'U', nmodes, dynp, 0.0, 0.0, 0, 0, -1.0, neig, w1, cz1, nmodes, cwork, &
+                   rwork, iwork, ifail, info)
         !
         DO nu = 1, nmodes
           IF (w1(nu) > 0.d0) THEN
@@ -3121,37 +2886,6 @@
         WRITE(stdout, '(5x,"Frequencies of the matrix for the current q in the star (cm^-1)")')
         WRITE(stdout, '(6(2x,f10.5))' ) (wtmp(nu) * rydcm1, nu = 1, nmodes)
       ENDIF
-    ! ZD: Save eigenfrequencies for ex-ph calculations
-      IF (exciton) THEN
-        DO na = 1, nat
-          DO nb = 1, nat
-            massfac = 1.d0 / DSQRT(amass(ityp(na)) * amass(ityp(nb)))
-            dynq_tmp(3 * (na - 1) + 1:3 * na, 3 * (nb - 1) + 1:3 * nb) = &
-            dynq(3 * (na - 1) + 1:3 * na, 3 * (nb - 1) + 1:3 * nb, current_iq) * massfac
-          END DO
-        END DO
-        !
-        DO jmode = 1, nmodes
-          DO imode = 1, jmode
-            dynq_tmp(imode, jmode) = &
-              (dynq_tmp(imode, jmode) + CONJG(dynq_tmp(jmode, imode))) / 2.d0
-          ENDDO
-        ENDDO
-        !
-        CALL cdiagh2(nmodes, dynq_tmp, nmodes, w1, cz1)
-        !
-        DO nu = 1, nmodes
-          IF (w1(nu) > 0.d0) THEN
-            wf_temp(nu,iq) =  DSQRT(ABS(w1(nu)))
-          ELSE
-            wf_temp(nu,iq) = -DSQRT(ABS(w1(nu)))
-          ENDIF
-        ENDDO
-        ! WRITE(stdout, '(5x,"Frequencies of the matrix for the current q in the star (cm^-1)")')
-        ! WRITE(stdout, '(6(2x,f10.5))' ) (wtmp(nu) * rydcm1, nu = 1, nmodes)
-        !
-      ENDIF
-      !
       !END --------------------------------------------------
       current_iq = current_iq + 1
       !
@@ -3265,8 +2999,7 @@
     USE input,         ONLY : filukk
     USE ep_constants,  ONLY : czero, zero
     USE io_var,        ONLY : iunukk
-    USE io_global,     ONLY : meta_ionode_id, meta_ionode, ionode_id, ionode
-    USE mp_global,     ONLY : my_pool_id, inter_pool_comm
+    USE io_global,     ONLY : meta_ionode_id, meta_ionode
     USE mp,            ONLY : mp_sum, mp_barrier, mp_bcast
     USE parallelism,   ONLY : fkbounds
     USE global_var,    ONLY : xkq
@@ -3332,7 +3065,7 @@
     !
     cu_big = czero
     cuq_big = czero
-    IF (ionode) THEN
+    IF (meta_ionode) THEN
       !
       ! First proc read rotation matrix (coarse mesh) from file
       !
@@ -3382,15 +3115,15 @@
         cuq_big(:, :, ik) = cu_big(:, :, kmap(ik))
         lwinq_big(:, ik) = lwin_big(:, kmap(ik))
       ENDDO
-    ENDIF ! ionode
+    ENDIF ! meta_ionode
     !
-    CALL mp_bcast(cu_big,    ionode_id, inter_pool_comm)
-    CALL mp_bcast(cuq_big,   ionode_id, inter_pool_comm)
-    CALL mp_bcast(lwin_big,  ionode_id, inter_pool_comm)
-    CALL mp_bcast(lwinq_big, ionode_id, inter_pool_comm)
-    CALL mp_bcast(exband,    ionode_id, inter_pool_comm)
-    CALL mp_bcast(w_centers, ionode_id, inter_pool_comm)
-    ! 
+    CALL mp_bcast(cu_big, meta_ionode_id, world_comm)
+    CALL mp_bcast(cuq_big, meta_ionode_id, world_comm)
+    CALL mp_bcast(lwin_big, meta_ionode_id, world_comm)
+    CALL mp_bcast(lwinq_big, meta_ionode_id, world_comm)
+    CALL mp_bcast(exband, meta_ionode_id, world_comm)
+    CALL mp_bcast(w_centers, meta_ionode_id, world_comm)
+    !
     CALL fkbounds(nkstot, ik_start, ik_stop)
     !
     IF ((ik_stop - ik_start + 1) /= nks) CALL errore('loadumat', "Improper parallel ukk load", 1)

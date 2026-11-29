@@ -227,7 +227,7 @@ SUBROUTINE post_xml_init (  )
   USE uspp_param,           ONLY : upf, nhm, nsp
   USE read_pseudo_mod,      ONLY : readpp
   USE uspp,                 ONLY : becsum, allocate_uspp
-  USE paw_variables,        ONLY : okpaw, ddd_paw
+  USE paw_variables,        ONLY : okpaw, ddd_PAW
   USE paw_init,             ONLY : paw_init_onecenter, allocate_paw_internals
   USE paw_onecenter,        ONLY : paw_potential
   USE dfunct,               ONLY : newd
@@ -245,7 +245,7 @@ SUBROUTINE post_xml_init (  )
   USE gvecw,                ONLY : ecutwfc
   USE fft_rho,              ONLY : rho_g2r
   USE fft_base,             ONLY : dfftp, dffts
-  USE scf,                  ONLY : rho, rho_core, rhog_core, tau_core, v
+  USE scf,                  ONLY : rho, rho_core, rhog_core, v
   USE io_rho_xml,           ONLY : read_scf
   USE vlocal,               ONLY : strf
   USE control_flags,        ONLY : gamma_only, use_gpu
@@ -399,7 +399,7 @@ SUBROUTINE post_xml_init (  )
      !ts_vdw = .false.
   END IF
   !
-  CALL v_of_rho( rho, rho_core, rhog_core, tau_core, &
+  CALL v_of_rho( rho, rho_core, rhog_core, &
        ehart, etxc, vtxc, eth, etotefield, charge, v )
   !
   ! ... recalculate the solvation potential (3D-RISM)
@@ -412,7 +412,7 @@ SUBROUTINE post_xml_init (  )
   !
   IF (okpaw) THEN
      becsum = rho%bec
-     CALL PAW_potential(rho%bec, ddd_paw)
+     CALL PAW_potential(rho%bec, ddd_PAW)
   ENDIF 
   CALL newd()
   !

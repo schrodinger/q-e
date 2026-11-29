@@ -40,6 +40,13 @@ MODULE fft_helper_subroutines
   !
 #if defined(__CUDA)
   PUBLIC :: fftx_psi2c_gamma_gpu, fftx_c2psi_gamma_gpu
+  !
+  ! ... nlm and nl array: hold conversion indices from 3D to
+  !     1-D vectors. Columns along the z-direction are stored
+  !     contigiously.
+  INTEGER, POINTER, DEVICE :: nl_d(:), nlm_d(:)
+#else
+  INTEGER, ALLOCATABLE :: nl_d(:), nlm_d(:)
 #endif
   !
 CONTAINS
@@ -335,8 +342,9 @@ CONTAINS
      INTEGER :: ig, idx, n, v_siz, pack_size, remainder, howmany, &
                 group_size
      !
-     !$acc data present_or_copyin(c,desc) present_or_copyout(psi)
-     !$acc data present_or_copyin(desc%nl,desc%nlm)
+     CALL alloc_nl_pntrs( desc )
+     !
+     !$acc data present_or_copyin(c) present_or_copyout(psi)
      !
      IF (PRESENT(howmany_set)) THEN
        !
@@ -365,8 +373,8 @@ CONTAINS
           !$acc parallel loop collapse(2)
           DO idx = 0, pack_size-1
              DO ig = 1, n
-                psi(desc%nl(ig) + idx*v_siz) = c(ig,2*idx+1) + (0.d0,1.d0)*c(ig,2*idx+2)
-                psi(desc%nlm(ig) + idx*v_siz) = CONJG(c(ig,2*idx+1) - (0.d0,1.d0)*c(ig,2*idx+2))
+                psi(nl_d(ig) + idx*v_siz) = c(ig,2*idx+1) + (0.d0,1.d0)*c(ig,2*idx+2)
+                psi(nlm_d(ig) + idx*v_siz) = CONJG(c(ig,2*idx+1) - (0.d0,1.d0)*c(ig,2*idx+2))
              ENDDO
           ENDDO
        ENDIF
@@ -374,8 +382,8 @@ CONTAINS
        IF (remainder > 0) THEN
           !$acc parallel loop
           DO ig = 1, n
-             psi(desc%nl(ig) + pack_size*v_siz) = c(ig,group_size)
-             psi(desc%nlm(ig) + pack_size*v_siz) = CONJG(c(ig,group_size))
+             psi(nl_d(ig) + pack_size*v_siz) = c(ig,group_size)
+             psi(nlm_d(ig) + pack_size*v_siz) = CONJG(c(ig,group_size))
           ENDDO
        ENDIF
        !
@@ -390,21 +398,22 @@ CONTAINS
        IF( PRESENT(ca) ) THEN
           !$acc parallel loop present_or_copyin(ca)
           DO ig = 1, n
-            psi(desc%nlm(ig)) = CONJG(c(ig,1)) + ci * CONJG(ca(ig))
-            psi(desc%nl(ig)) = c(ig,1) + ci * ca(ig)
+            psi(nlm_d(ig)) = CONJG(c(ig,1)) + ci * CONJG(ca(ig))
+            psi(nl_d(ig)) = c(ig,1) + ci * ca(ig)
           ENDDO
        ELSE
           !$acc parallel loop
           DO ig = 1, n
-            psi(desc%nlm(ig)) = CONJG(c(ig,1))
-            psi(desc%nl(ig)) = c(ig,1)
+            psi(nlm_d(ig)) = CONJG(c(ig,1))
+            psi(nl_d(ig)) = c(ig,1)
           ENDDO
        ENDIF
        !
      ENDIF
      !
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
   END SUBROUTINE fftx_c2psi_gamma
   !
@@ -466,8 +475,9 @@ CONTAINS
      !
      INTEGER :: nnr, i, j, ig
      !
-     !$acc data present_or_copyin(c,igk,desc) present_or_copyout(psi)
-     !$acc data present_or_copyin(desc%nl)
+     CALL alloc_nl_pntrs( desc )
+     !
+     !$acc data present_or_copyin(c,igk) present_or_copyout(psi)
      !
      IF (PRESENT(howmany)) THEN
         !
@@ -480,7 +490,7 @@ CONTAINS
         !$acc parallel loop collapse(2)
         DO i = 0, howmany-1
           DO j = 1, ngk
-            psi(desc%nl(igk(j))+i*nnr) = c(j,i+1)
+            psi(nl_d(igk(j))+i*nnr) = c(j,i+1)
           ENDDO
         ENDDO
         !
@@ -496,7 +506,7 @@ CONTAINS
         !$omp do
 #endif
         DO ig = 1, ngk
-          psi(desc%nl(igk(ig))) = c(ig,1)
+          psi(nl_d(igk(ig))) = c(ig,1)
         ENDDO
 #if !defined(_OPENACC)
         !$omp end do nowait
@@ -506,7 +516,8 @@ CONTAINS
      ENDIF
      !
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
   END SUBROUTINE fftx_c2psi_k
   !
@@ -530,10 +541,10 @@ CONTAINS
      COMPLEX(DP), PARAMETER :: ci=(0.0d0,1.0d0)
      INTEGER :: ig, desc_ngm
      !
+     CALL alloc_nl_pntrs( desc )
      desc_ngm = desc%ngm
      !
-     !$acc data present_or_copyin(c,desc) present_or_copyout(psi)
-     !$acc data present_or_copyin(desc%nl,desc%nlm)
+     !$acc data present_or_copyin(c) present_or_copyout(psi)
      !$acc kernels
      psi = (0.0d0,0.d0)
      !$acc end kernels
@@ -541,31 +552,32 @@ CONTAINS
         IF( desc%lgamma ) THEN
            !$acc parallel loop present_or_copyin(ca)
            DO ig = 1, desc_ngm
-              psi(desc%nlm(ig)) = CONJG(c(ig)) + ci * CONJG(ca(ig))
-              psi(desc%nl(ig)) = c(ig) + ci * ca(ig)
+              psi(nlm_d(ig)) = CONJG(c(ig)) + ci * CONJG(ca(ig))
+              psi(nl_d(ig)) = c(ig) + ci * ca(ig)
            ENDDO
         ELSE
            !$acc parallel loop present_or_copyin(ca)
            DO ig = 1, desc_ngm
-              psi(desc%nl(ig)) = c(ig) + ci * ca(ig)
+              psi(nl_d(ig)) = c(ig) + ci * ca(ig)
            ENDDO
         ENDIF
      ELSE
         IF( desc%lgamma ) THEN
            !$acc parallel loop
            DO ig = 1, desc_ngm
-              psi(desc%nlm(ig)) = CONJG(c(ig))
-              psi(desc%nl(ig)) = c(ig)
+              psi(nlm_d(ig)) = CONJG(c(ig))
+              psi(nl_d(ig)) = c(ig)
            ENDDO
         ELSE
            !$acc parallel loop
            DO ig = 1, desc_ngm
-              psi(desc%nl(ig)) = c(ig)
+              psi(nl_d(ig)) = c(ig)
            ENDDO
         ENDIF
      ENDIF
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
   END SUBROUTINE fftx_oned2threed
   !
@@ -617,26 +629,28 @@ CONTAINS
         nng = SIZE(vout1)
      ENDIF
      !
-     !$acc data present_or_copyin(vin,desc) present_or_copyout(vout1)
-     !$acc data present_or_copyin(desc%nl,desc%nlm)
+     CALL alloc_nl_pntrs( desc )
+     !
+     !$acc data present_or_copyin(vin) present_or_copyout(vout1)
      !
      IF( PRESENT( vout2 ) ) THEN
         !$acc parallel loop present_or_copyout(vout2)
         DO ig = 1, nng
-           fp = vin(desc%nl(iigs_+ig))+vin(desc%nlm(iigs_+ig))
-           fm = vin(desc%nl(iigs_+ig))-vin(desc%nlm(iigs_+ig))
+           fp = vin(nl_d(iigs_+ig))+vin(nlm_d(iigs_+ig))
+           fm = vin(nl_d(iigs_+ig))-vin(nlm_d(iigs_+ig))
            vout1(ig) = CMPLX(0.5d0,0.d0,kind=DP)*CMPLX( DBLE(fp),AIMAG(fm),kind=DP)
            vout2(ig) = CMPLX(0.5d0,0.d0,kind=DP)*CMPLX(AIMAG(fp),-DBLE(fm),kind=DP)
         ENDDO
      ELSE
         !$acc parallel loop
         DO ig = 1, nng
-           vout1(ig) = vin(desc%nl(iigs_+ig))
+           vout1(ig) = vin(nl_d(iigs_+ig))
         ENDDO
      ENDIF
      !
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
   END SUBROUTINE fftx_threed2oned
   !
@@ -656,8 +670,9 @@ CONTAINS
      INTEGER :: ig, idx, n, v_siz, pack_size, remainder, howmany, &
                 group_size, ioff
      !
-     !$acc data present_or_copyin(vin,desc) present_or_copyout(vout1)
-     !$acc data present_or_copyin(desc%nl,desc%nlm)
+     CALL alloc_nl_pntrs( desc )
+     !
+     !$acc data present_or_copyin(vin) present_or_copyout(vout1)
      !
      IF (PRESENT(howmany_set)) THEN
        !
@@ -674,8 +689,8 @@ CONTAINS
          DO idx = 0, pack_size-1
            DO ig = 1, n
              ioff = idx*v_siz
-             fp = (vin(ioff+desc%nl(ig)) + vin(ioff+desc%nlm(ig)))*0.5d0
-             fm = (vin(ioff+desc%nl(ig)) - vin(ioff+desc%nlm(ig)))*0.5d0
+             fp = (vin(ioff+nl_d(ig)) + vin(ioff+nlm_d(ig)))*0.5d0
+             fm = (vin(ioff+nl_d(ig)) - vin(ioff+nlm_d(ig)))*0.5d0
              vout1(ig,idx*2+1)   = CMPLX(DBLE(fp),AIMAG(fm),KIND=DP)
              vout1(ig,idx*2+2) = CMPLX(AIMAG(fp),-DBLE(fm),KIND=DP)
            ENDDO
@@ -684,7 +699,7 @@ CONTAINS
        IF (remainder > 0) THEN
          !$acc parallel loop
          DO ig = 1, n
-           vout1(ig,group_size) = vin(pack_size*v_siz+desc%nl(ig))
+           vout1(ig,group_size) = vin(pack_size*v_siz+nl_d(ig))
          ENDDO
        ENDIF
        !
@@ -695,22 +710,23 @@ CONTAINS
        IF( PRESENT(vout2) ) THEN
           !$acc parallel loop present_or_copyout(vout2)
           DO ig = 1, n
-             fp = vin(desc%nl(ig))+vin(desc%nlm(ig))
-             fm = vin(desc%nl(ig))-vin(desc%nlm(ig))
+             fp = vin(nl_d(ig))+vin(nlm_d(ig))
+             fm = vin(nl_d(ig))-vin(nlm_d(ig))
              vout1(ig,1) = CMPLX( DBLE(fp),AIMAG(fm),kind=DP)
              vout2(ig) = CMPLX(AIMAG(fp),-DBLE(fm),kind=DP)
           ENDDO
        ELSE
           !$acc parallel loop
           DO ig = 1, n
-             vout1(ig,1) = vin(desc%nl(ig))
+             vout1(ig,1) = vin(nl_d(ig))
           ENDDO
        ENDIF
        !
      ENDIF
      !
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
   END SUBROUTINE fftx_psi2c_gamma
   !
@@ -761,8 +777,9 @@ CONTAINS
      !
      INTEGER :: ig, igmax, idx, n, group_size, v_siz
      !
-     !$acc data present_or_copyin(vin,igk,desc) present_or_copyout(vout)
-     !$acc data present_or_copyin(desc%nl)
+     CALL alloc_nl_pntrs( desc )
+     !
+     !$acc data present_or_copyin(vin,igk) present_or_copyout(vout)
      !
      IF (PRESENT(howmany_set)) THEN
         !
@@ -773,7 +790,7 @@ CONTAINS
         !$acc parallel loop collapse(2)
         DO idx = 0, group_size-1
            DO ig = 1, n
-              vout(ig,idx+1) = vin(idx*v_siz+desc%nl(igk(ig)))
+              vout(ig,idx+1) = vin(idx*v_siz+nl_d(igk(ig)))
            ENDDO
         ENDDO
         !
@@ -782,13 +799,14 @@ CONTAINS
         igmax = MIN(desc%ngw,SIZE(vout(:,1)))
         !$acc parallel loop
         DO ig = 1, igmax
-          vout(ig,1) = vin(desc%nl(igk(ig)))
+          vout(ig,1) = vin(nl_d(igk(ig)))
         ENDDO
         !
      ENDIF
      !
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
      RETURN
      !
@@ -815,11 +833,12 @@ CONTAINS
      ! ... The outer loop goes through i : i + 2*NOGRP to cover
      ! ... 2*NOGRP eigenstates at each iteration
      !
+     CALL alloc_nl_pntrs( desc )
+     !
      right_nnr = desc%nnr
      !
 #if defined(_OPENACC)
-     !$acc data present_or_copyin(c_bgrp,desc) present_or_copyout(psis)
-     !$acc data present_or_copyin(desc%nl,desc%nlm)
+     !$acc data present_or_copyin(c_bgrp) present_or_copyout(psis)
 #else
      !$omp  parallel
      !$omp  single
@@ -831,7 +850,7 @@ CONTAINS
         !$omp task default(none) &
         !$omp          firstprivate( eig_index, dbnd, right_nnr ) &
         !$omp          private( eig_offset, ib, ieg, ig ) &
-        !$omp          shared( c_bgrp, desc, psis, n )
+        !$omp          shared( c_bgrp, desc, psis, nl_d, nlm_d, n )
 #endif
         !
         ! ... here we pack 2*nogrp electronic states in the psis array
@@ -849,15 +868,15 @@ CONTAINS
         IF ( ieg < dbnd ) THEN
            !$acc parallel loop
            DO ig = 1, n !desc%ngw
-             psis(ib+desc%nlm(ig)) = CONJG(c_bgrp(ig,ieg)) + ci * CONJG(c_bgrp(ig,ieg+1))
-             psis(ib+desc%nl(ig)) = c_bgrp(ig,ieg) + ci * c_bgrp(ig,ieg+1)
+             psis(ib+nlm_d(ig)) = CONJG(c_bgrp(ig,ieg)) + ci * CONJG(c_bgrp(ig,ieg+1))
+             psis(ib+nl_d(ig)) = c_bgrp(ig,ieg) + ci * c_bgrp(ig,ieg+1)
            ENDDO
         ELSEIF ( ieg == dbnd ) THEN
            ! ... important: if n is odd => c(*,n+1)=0.
            !$acc parallel loop
            DO ig = 1, n !desc%ngw
-             psis(ib+desc%nlm(ig)) = CONJG(c_bgrp(ig,ieg))
-             psis(ib+desc%nl(ig)) = c_bgrp(ig,ieg)
+             psis(ib+nlm_d(ig)) = CONJG(c_bgrp(ig,ieg))
+             psis(ib+nl_d(ig)) = c_bgrp(ig,ieg)
            ENDDO
         ENDIF
 #if !defined(_OPENACC)
@@ -867,11 +886,12 @@ CONTAINS
      ENDDO
 #if defined(_OPENACC)
      !$acc end data
-     !$acc end data
 #else
      !$omp end single
      !$omp end parallel
 #endif
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
      RETURN
      !
@@ -894,11 +914,12 @@ CONTAINS
      INTEGER :: right_nnr, idx, j, js, je, numblock, ntgrp
      INTEGER, PARAMETER :: blocksize = 256
      !
+     CALL alloc_nl_pntrs( desc )
+     !
      right_nnr = desc%nnr
      !
 #if defined(_OPENACC)
-     !$acc data present_or_copyin(c_bgrp,igk,desc) present_or_copyout(psis)
-     !$acc data present_or_copyin(desc%nl)
+     !$acc data present_or_copyin(c_bgrp,igk) present_or_copyout(psis)
 #endif
      !
      ntgrp = fftx_ntgrp( desc )
@@ -917,15 +938,16 @@ CONTAINS
        DO j = 1, numblock
           js = (j-1)*blocksize+1
           je = MIN(j*blocksize,ngk)
-          psis(desc%nl(igk(js:je))+right_nnr*idx) = c_bgrp(js:je,idx+1)
+          psis(nl_d(igk(js:je))+right_nnr*idx) = c_bgrp(js:je,idx+1)
        ENDDO
      ENDDO
 #if !defined(_OPENACC)
      !$omp end parallel do
 #else
      !$acc end data
-     !$acc end data
 #endif
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
      RETURN
      !
@@ -953,23 +975,24 @@ CONTAINS
      ioff = 0
      CALL tg_get_recip_inc( desc, right_inc )
      !
-     !$acc data present_or_copyin(vin,desc) present_or_copyout(vout)
-     !$acc data present_or_copyin(desc%nl,desc%nlm)
+     CALL alloc_nl_pntrs( desc )
+     !
+     !$acc data present_or_copyin(vin) present_or_copyout(vout)
      !
      DO idx = 1, 2*fftx_ntgrp(desc), 2
        !
        IF ( idx<dbnd ) THEN
          !$acc parallel loop
          DO j = 1, n
-           fp = ( vin(desc%nl(j)+ioff) + vin(desc%nlm(j)+ioff) )
-           fm = ( vin(desc%nl(j)+ioff) - vin(desc%nlm(j)+ioff) )
+           fp = ( vin(nl_d(j)+ioff) + vin(nlm_d(j)+ioff) )
+           fm = ( vin(nl_d(j)+ioff) - vin(nlm_d(j)+ioff) )
            vout(j,idx)   = CMPLX( DBLE(fp),AIMAG(fm),KIND=DP)
            vout(j,idx+1) = CMPLX(AIMAG(fp),-DBLE(fm),KIND=DP)
          ENDDO
        ELSEIF ( idx==dbnd ) THEN
          !$acc parallel loop
          DO j = 1, n
-            vout(j,idx) = vin(desc%nl(j)+ioff)
+            vout(j,idx) = vin(nl_d(j)+ioff)
          ENDDO
        ENDIF
        !
@@ -978,7 +1001,8 @@ CONTAINS
      ENDDO
      !
      !$acc end data
-     !$acc end data
+     !
+     CALL dealloc_nl_pntrs( desc )
      !
      RETURN
      !
@@ -1054,6 +1078,50 @@ CONTAINS
 1020  FORMAT(3X, 'Local number of cell to store the grid ( nrxx ) = ', 1X, I9 )
      RETURN
   END SUBROUTINE fft_dist_info
+  !
+  !----------------------------------------------------------------
+  SUBROUTINE alloc_nl_pntrs( desc )
+    !------------------------------------------------------------
+    !! Workaround to use nl and nlm arrays with or without openacc+cuda
+    !! - allocation.
+    IMPLICIT NONE
+    TYPE(fft_type_descriptor), INTENT(IN) :: desc
+#if defined(__CUDA) && defined(_OPENACC)
+    nl_d  => desc%nl_d
+    nlm_d => desc%nlm_d
+#else
+    IF (.NOT.ALLOCATED(nl_d)) THEN
+      ALLOCATE( nl_d(desc%ngm) )
+      nl_d = desc%nl
+    ENDIF
+    IF ( desc%lgamma .AND. .NOT.ALLOCATED(nlm_d)) THEN
+      ALLOCATE( nlm_d(desc%ngm) )
+      nlm_d = desc%nlm
+    ENDIF
+    !$acc enter data copyin( nl_d, nlm_d )
+#endif
+    !
+  END SUBROUTINE alloc_nl_pntrs
+  !
+  !----------------------------------------------------------------
+  SUBROUTINE dealloc_nl_pntrs( desc )
+    !------------------------------------------------------------
+    !! Workaround to use nl and nlm arrays with or without openacc+cuda
+    !! - deallocation.
+    IMPLICIT NONE
+    TYPE(fft_type_descriptor), INTENT(IN) :: desc
+#if !defined(__CUDA) || !defined(_OPENACC)
+    IF ( ALLOCATED(nl_d) ) THEN
+      !$acc exit data delete( nl_d )
+      DEALLOCATE( nl_d )
+    ENDIF
+    IF ( desc%lgamma .AND. ALLOCATED(nlm_d) ) THEN
+      !$acc exit data delete( nlm_d )
+      DEALLOCATE( nlm_d )
+    ENDIF
+#endif
+    !
+  END SUBROUTINE dealloc_nl_pntrs
   !
   !
 END MODULE fft_helper_subroutines

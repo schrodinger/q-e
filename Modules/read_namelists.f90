@@ -241,7 +241,6 @@ MODULE read_namelists_module
        ! ... EXX
        !
        ace=.TRUE.
-       exx_type = 'band_pairs'
        n_proj = 0    
        localization_thr = 0.0_dp
        scdm=.FALSE.
@@ -406,6 +405,7 @@ MODULE read_namelists_module
        diagonalization = 'david'
        diago_thr_init = 0.0_DP
        diago_cg_maxiter = 20
+       diago_ppcg_maxiter = 20
        diago_david_ndim = 2
        diago_rmm_ndim = 4
        diago_rmm_conv = .FALSE.
@@ -975,7 +975,6 @@ MODULE read_namelists_module
        ! ... EXX
 
        CALL mp_bcast( ace,                 ionode_id, intra_image_comm )
-       CALL mp_bcast( exx_type,            ionode_id, intra_image_comm )
        CALL mp_bcast( localization_thr,    ionode_id, intra_image_comm )
        CALL mp_bcast( scdm,                ionode_id, intra_image_comm )
        CALL mp_bcast( scdmden,             ionode_id, intra_image_comm )
@@ -1165,6 +1164,7 @@ MODULE read_namelists_module
        CALL mp_bcast( diagonalization,      ionode_id, intra_image_comm )
        CALL mp_bcast( diago_thr_init,       ionode_id, intra_image_comm )
        CALL mp_bcast( diago_cg_maxiter,     ionode_id, intra_image_comm )
+       CALL mp_bcast( diago_ppcg_maxiter,   ionode_id, intra_image_comm )
        CALL mp_bcast( diago_david_ndim,     ionode_id, intra_image_comm )
        CALL mp_bcast( diago_rmm_ndim,       ionode_id, intra_image_comm )
        CALL mp_bcast( diago_rmm_conv,       ionode_id, intra_image_comm )

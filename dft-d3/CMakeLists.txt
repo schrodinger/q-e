@@ -11,7 +11,8 @@ target_link_libraries(qe_dftd3
     PUBLIC
         qe_openacc_fortran
     PRIVATE
-        qe_utilx)
+        qe_modules
+        qe_upflib)
 
 ###########################################################
 # test.x
@@ -25,8 +26,8 @@ if(QE_ENABLE_TEST)
             RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin)
     target_link_libraries(qe_atomic_test_exe
         PRIVATE
-            qe_dftd3
-            qe_modules)
+            qe_modules
+            qe_dftd3)
     # FIXME: Does it work?
     #add_test(NAME test_qe_dftd3_atomic COMMAND $<TARGET_FILE:qe_atomic_test_exe>)
 endif()

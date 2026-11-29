@@ -41,11 +41,10 @@ SUBROUTINE run_pwscf( exit_status )
   USE io_global,            ONLY : stdout, ionode, ionode_id
   USE parameters,           ONLY : ntypx, npk
   USE upf_params,           ONLY : lmaxx
-  USE upf_utils,            ONLY : matches
   USE cell_base,            ONLY : fix_volume, fix_area
   USE control_flags,        ONLY : conv_elec, gamma_only, ethr, lscf, treinit_gvecs
   USE control_flags,        ONLY : conv_ions, istep, nstep, restart, lmd, lbfgs,&
-                                   lensemb, lforce, tstress
+                                   lensemb, lforce=>tprnfor, tstress
   USE cellmd,               ONLY : lmovecell
   USE command_line_options, ONLY : command_line
   USE force_mod,            ONLY : sigma, force
@@ -82,6 +81,7 @@ SUBROUTINE run_pwscf( exit_status )
   INTEGER, INTENT(OUT) :: exit_status
   !! Gives the exit status at the end
   !
+  LOGICAL, EXTERNAL :: matches
   ! checks if first string is contained in the second
   !
   ! ... local variables
@@ -179,7 +179,7 @@ SUBROUTINE run_pwscf( exit_status )
      ! ... electronic self-consistency or band structure calculation
      !
 #if defined (__OSCDFT)
-     IF (use_oscdft .AND. (oscdft_ctx%inp%oscdft_type==1)) THEN
+     IF (use_oscdft) THEN
         CALL oscdft_run_pwscf(oscdft_ctx)
      ELSE
 #endif
@@ -416,22 +416,19 @@ END SUBROUTINE reset_gvectors
 !-------------------------------------------------------------
 SUBROUTINE reset_exx( )
 !-------------------------------------------------------------
-  USE fft_types,    ONLY : fft_type_deallocate 
-  USE exx_base,     ONLY : exx_grid_init, exx_mp_init, exx_div_check, & 
-                         exx_bgrp_type, EXX_BGRP_PAIRS
-  USE exx,          ONLY : dfftt, exx_fft_create, deallocate_exx 
-  USE exx_bp,       ONLY : coulomb_fac, coulomb_done
-  USE exx_bp_utils, ONLY : igk_exx 
+  USE fft_types,  ONLY : fft_type_deallocate 
+  USE exx_base,   ONLY : exx_grid_init, exx_mp_init, exx_div_check, & 
+                         coulomb_fac, coulomb_done 
+  USE exx,        ONLY : dfftt, exx_fft_create, deallocate_exx 
+  USE exx_band,   ONLY : igk_exx 
   ! 
   IMPLICIT NONE
   !
   ! ... re-set EXX-related stuff...
   !
+  IF (ALLOCATED(coulomb_fac) ) DEALLOCATE( coulomb_fac, coulomb_done )
   CALL deallocate_exx( )
-  IF(exx_bgrp_type .eq. EXX_BGRP_PAIRS ) THEN
-    IF (ALLOCATED(coulomb_fac) ) DEALLOCATE( coulomb_fac, coulomb_done )
-    IF (ALLOCATED(igk_exx)) DEALLOCATE(igk_exx) 
-  END IF
+  IF (ALLOCATED(igk_exx)) DEALLOCATE(igk_exx) 
   dfftt%nr1=0; dfftt%nr2=0; dfftt%nr3=0 
   CALL fft_type_deallocate( dfftt ) ! FIXME: is this needed?
   !

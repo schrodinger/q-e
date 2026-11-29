@@ -24,7 +24,7 @@ Module ifconstants
   INTEGER, ALLOCATABLE  :: ityp_blk(:)
   !! atomic types for each atom of the original cell
   !
-  CHARACTER(LEN=6), ALLOCATABLE :: atm(:)
+  CHARACTER(LEN=3), ALLOCATABLE :: atm(:)
   !
 end Module ifconstants
 !
@@ -185,8 +185,7 @@ PROGRAM matdyn
   CHARACTER(LEN=256) :: flfrc, flfrq, flvec, fltau, fldos, filename, fldyn, &
                         fleig, fildyn, fildyn_prefix
   CHARACTER(LEN=10)  :: asr
-  LOGICAL :: dos, has_zstar, q_in_cryst_coord, eigen_similarity, loto_disable, &
-             remove_interaction_blocks
+  LOGICAL :: dos, has_zstar, q_in_cryst_coord, eigen_similarity, loto_disable
   COMPLEX(DP), ALLOCATABLE :: dyn(:,:,:,:), dyn_blk(:,:,:,:), frc_ifc(:,:,:,:)
   COMPLEX(DP), ALLOCATABLE :: z(:,:)
   REAL(DP), ALLOCATABLE:: tau(:,:), q(:,:), w2(:,:), freq(:,:), wq(:), &
@@ -243,7 +242,7 @@ PROGRAM matdyn
        &           la2F, ndos, DeltaE, degauss, q_in_band_form, q_in_cryst_coord, &
        &           eigen_similarity, fldyn, na_ifc, fd, point_label_type, &
        &           nosym, loto_2d, fildyn, fildyn_prefix, el_ph_nsigma, &
-       &           loto_disable, huang, read_lr, write_frc, remove_interaction_blocks
+       &           loto_disable, huang, read_lr, write_frc
   !
   CALL mp_startup()
   CALL environment_start('MATDYN')
@@ -290,7 +289,6 @@ PROGRAM matdyn
      loto_2d=.false.
      el_ph_nsigma=10
      loto_disable = .false.
-     remove_interaction_blocks = .false.
      huang = .true.
      read_lr = .false.
      write_frc = .false.
@@ -333,7 +331,6 @@ PROGRAM matdyn
      CALL mp_bcast(point_label_type,ionode_id, world_comm)
      CALL mp_bcast(loto_2d,ionode_id, world_comm)
      CALL mp_bcast(loto_disable,ionode_id, world_comm)
-     CALL mp_bcast(remove_interaction_blocks, ionode_id, world_comm)
      CALL mp_bcast(el_ph_nsigma,ionode_id, world_comm)
      CALL mp_bcast(huang,ionode_id, world_comm)
      CALL mp_bcast(read_lr,ionode_id, world_comm)
@@ -349,8 +346,7 @@ PROGRAM matdyn
            WRITE(stdout, *)
            WRITE(stdout, '(4x,a)') ' fildyn has been provided, running q2r...'
         END IF
-        CALL do_q2r(fildyn, flfrc, fildyn_prefix, asr, la2F, loto_2d, read_lr, &
-                    remove_interaction_blocks)
+        CALL do_q2r(fildyn, flfrc, fildyn_prefix, asr, la2F, loto_2d, read_lr)
      END IF
      !
      ntyp_blk = ntypx ! avoids fake out-of-bound error
@@ -557,14 +553,6 @@ PROGRAM matdyn
         END IF
         ! 
      END IF
-     !
-     IF (asr == 'all' .AND. ANY(ABS(zeu) > 1.d-5) .AND. (.NOT. read_lr)) THEN
-        WRITE(stdout, '(/5x, a )') "WARNING: To use asr = 'all' for infrared-active solids, i.e., solids with nonzero"
-        WRITE(stdout, '( 5x, a )') "Born effective charge, one must set read_lr = .true. in the matdyn.x input. Also,"
-        WRITE(stdout, '( 5x, a )') "the flfrc file must have been constructed with write_lr = .true. in the q2r.x input."
-        WRITE(stdout, '( 5x, a )') "If the system is infrared inactive and you have nonzero Born effective charge due to"
-        WRITE(stdout, '( 5x, a/)') "numerical noise, you can ignore this warning."
-     ENDIF
      !
      IF (asr /= 'no') THEN
         CALL set_asr (asr, nr1, nr2, nr3, frc, frc_lr, zeu, &
@@ -893,7 +881,7 @@ PROGRAM matdyn
      DEALLOCATE(high_sym)
      DEALLOCATE(frc_lr)
   !
-  CALL environment_end( )
+  CALL environment_end('MATDYN')
   !
   CALL mp_global_end()
   !
@@ -1906,7 +1894,7 @@ SUBROUTINE set_asr (asr, nr1, nr2, nr3, frc, frc_lr, zeu, nat, ibrav, tau_blk, a
   enddo
   !
   ! Projection of the force-constants "vector" on the orthogonal of the
-  ! subspace of the vectors verifying the sum rules and symmetry constraints
+  ! subspace of the vectors verifying the sum rules and symmetry contraints
   !
   w(:,:,:,:,:,:,:)=0.0d0
   do l=1,m

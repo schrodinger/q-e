@@ -30,7 +30,8 @@ subroutine compute_alphasum
 
   USE lrus,       ONLY : becp1
   USE qpoint,     ONLY : nksq, ikks, ikqs
-  USE control_lr, ONLY : nbnd_occ, rec_code_read
+  USE control_ph, ONLY : rec_code_read
+  USE control_lr, ONLY : nbnd_occ
 
   implicit none
 

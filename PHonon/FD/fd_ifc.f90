@@ -882,7 +882,7 @@ deallocate (phid_symm3)
 END IF
 
 
-   CALL environment_end( )
+   CALL environment_end( 'FD_IFC' )
 
 end program fd_ifc
 

@@ -1,5 +1,4 @@
   !
-  ! Copyright (C) 2023-2026 EPW-Collaboration
   ! Copyright (C) 2016-2023 EPW-Collaboration
   ! Copyright (C) 2010-2016 Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
   ! Copyright (C) 2007-2009 Jesse Noffsinger, Brad Malone, Feliciano Giustino
@@ -17,11 +16,6 @@
   !! Partial cleaning by SP (Nov 2023)
   !! Partial cleaning by STiwari (Nov 2023)
   !! Partial cleaning by JLB (Aug 2024)
-  !! Adding variables by KL (Oct 2024)
-  !! Optimization by DK, TYK, JLB (May 2025)
-  !! Implemention of ELPA by STiwari and KL (Aug 2025)
-  !! Supporting q-parallelism by KL and STiwari (Sep 2025)
-  !! Supporting excited states by KL (Oct 2025)
   !!
   USE kinds,     ONLY : DP
   USE buffers,   ONLY : open_buffer, get_buffer, save_buffer, close_buffer
@@ -502,7 +496,7 @@
     !!
     USE modes,         ONLY : nmodes
     USE input,         ONLY : g_start_band_plrn, g_end_band_plrn, &
-                              io_lvl_plrn, eps_acoustic, g_scale_plrn
+                              io_lvl_plrn, eps_acoustic
     USE global_var,    ONLY : nkf
     USE ep_constants,  ONLY : eps8, two, czero
     USE mp,            ONLY : mp_sum, mp_bcast
@@ -530,8 +524,7 @@
       ikq = ikq_all(ik, iq)
       DO imode = 1, nmodes
         IF (wfreq(imode, iq) > eps_acoustic) THEN
-          !epf(:, :, imode, ik) = &
-          epf(:, :, imode, ik) = g_scale_plrn * &
+          epf(:, :, imode, ik) = &
           epfg(g_start_band_plrn:g_end_band_plrn, g_start_band_plrn:g_end_band_plrn, imode, ik) / DSQRT(two * wfreq(imode, iq))
         ENDIF
       ENDDO ! imode
@@ -580,6 +573,7 @@
     REAL(KIND = DP) :: xxk_target(1:3)
     !! k+q point coordinates in 1BZ
     !
+    CALL start_clock('find_k+q')
     ikq_all = 0
     !
     ik_global = ikqLocal2Global(ik, nktotf)
@@ -599,6 +593,7 @@
         EXIT
       ENDIF
     ENDDO
+    CALL stop_clock('find_k+q')
     !
     IF (ikq_all == 0) CALL errore('ikq_all','k + q not found', 1)
     !
@@ -718,6 +713,7 @@
     !
     WRITE(stdout, '(/5x, "======================== Polaron Timers ===========================")')
     CALL print_clock('main_prln')
+    CALL print_clock('find_k+q')
     CALL print_clock('plrn_prepare')
     CALL print_clock('write_files')
     CALL print_clock('Bqu_tran')
@@ -729,12 +725,15 @@
     CALL print_clock('read_gmat')
     CALL print_clock('read_Hmat')
     CALL print_clock('Write_Hmat')
+    CALL print_clock('HOffDiagTerm')
+    CALL print_clock('HdiagTerm')
     CALL print_clock( 'cegterg' )
     CALL print_clock( 'cegterg:init' )
     CALL print_clock( 'cegterg:diag' )
     CALL print_clock( 'cegterg:update' )
     CALL print_clock( 'cegterg:overlap' )
     CALL print_clock( 'cegterg:last' )
+    CALL print_clock('ik_l2g')
     CALL print_clock('cal_bqu')
     CALL print_clock('init_Ank')
     CALL print_clock('find_EVBM')
@@ -763,19 +762,14 @@
                               conv_thr_plrn, init_plrn, niter_plrn,             &
                               nkf1, nkf2, nkf3, nqf1, nqf2, nqf3, r0_plrn,      &
                               init_ntau_plrn, nbndsub, as, time_rev_A_plrn,     &
-                              model_phfreq_plrn, omega_LO_plrn, scell_mat_plrn, &
-                              acoustic_plrn, cal_acous_plrn, dtau_max_plrn,     &
-                              eigen_solver_plrn, istate_relax_plrn
-    USE io_global,     ONLY : stdout, ionode, meta_ionode_id, ionode_id
-    USE io_var,        ONLY : iufileigplrn
+                              model_phfreq_plrn, omega_LO_plrn, scell_mat_plrn
+    USE io_global,     ONLY : stdout, ionode, meta_ionode_id
     USE global_var,    ONLY : nqtotf, nktotf, wf
     USE cell_base,     ONLY : alat
     USE mp,            ONLY : mp_sum, mp_bcast
-    USE mp_global,     ONLY : my_pool_id
     USE parallelism,   ONLY : poolgather2
     USE mp_world,      ONLY : world_comm
     USE input,         ONLY : ethrdg_plrn
-    USE control_flags, ONLY : use_gpu
     !
     IMPLICIT NONE
     !
@@ -817,8 +811,6 @@
     !! Error status
     INTEGER :: itau
     !! Atom index
-    INTEGER :: iplrn
-    !! Polaron index
     INTEGER :: iter
     !! Iteration counter
     INTEGER :: indexkn1
@@ -833,10 +825,9 @@
     !! Number of bands in polaron calculation
     INTEGER :: nktotf_p
     !! Number of k-points in the fine grid
-    !REAL(KIND = DP) :: estmteRt(nstate_plrn)
+    REAL(KIND = DP) :: estmteRt(nstate_plrn)
     !! Polaron eigenvalue in diagonalization
-    !REAL(KIND = DP) :: eigval(nstate_plrn)
-    REAL(KIND = DP), ALLOCATABLE :: eigval(:)
+    REAL(KIND = DP) :: eigval(nstate_plrn)
     !! Polaron eigenvalue
     REAL(KIND = DP) :: esterr
     !! Difference of displacements between scf loops
@@ -852,8 +843,6 @@
     !! Polaron wave function coefficients in Wannier basis, Amp
     COMPLEX(KIND = DP), ALLOCATABLE :: dtau(:, :)
     !! Polaron displacements
-    COMPLEX(KIND = DP), ALLOCATABLE :: dtau_acoustic(:, :)
-    !! Polaron displacements by acoustic phonon modes
     COMPLEX(KIND = DP), ALLOCATABLE :: dtau_save(:, :)
     !! Polaron displacements from previous iteration to compare
     COMPLEX(KIND = DP), ALLOCATABLE :: dtau_list(:, :, :)
@@ -866,11 +855,6 @@
     dtau = czero
     dtau_save = czero
     debug = debug_plrn
-    IF (cal_acous_plrn) THEN
-      ALLOCATE(dtau_acoustic(nktotf, nmodes), STAT = ierr)
-      IF (ierr /= 0) CALL errore('polaron_scf', 'Error allocating dtau_acoustic', 1)
-      dtau_acoustic = czero
-    ENDIF
     !
     CALL start_clock('main_prln')
     ! Gather all the eigenvalues to determine the EBM/VBM,
@@ -952,10 +936,6 @@
     ENDIF
     CALL stop_clock('init_Ank')
     !
-    IF ( istate_relax_plrn .NE. 1 ) THEN
-      WRITE(stdout, '(5x, "Warning: the relaxed polaron is an excited state since istate_relax_plrn != 1")')
-      WRITE(stdout, '(5x, a, i8)') 'istate_relax_plrn = ', istate_relax_plrn
-    ENDIF
     WRITE(stdout, '(5x, "Starting the SCF cycles")')
     IF (full_diagon_plrn) THEN
       WRITE(stdout, '(5x, a)') "Using serial direct diagonalization"
@@ -964,19 +944,6 @@
       WRITE(stdout, '(5x, "Diagonalizing polaron Hamiltonian with a threshold of ", ES18.6)') ethrdg_plrn
       WRITE(stdout, '(5x, "Please check the results are convergent with this value")')
     ENDIF
-    !
-#if defined(__ELPA)
-    WRITE(stdout,'(/5x,a)') '************************************************************************ '
-    WRITE(stdout,'(5x,a)')  'Full diagonalization can be accelerated with ELPA Library                '
-    WRITE(stdout,'(5x,a)')  'Refer: https://elpa.mpcdf.mpg.de/ELPA_PUBLICATIONS.html for citation     '
-    WRITE(stdout,'(/5x,a)') '************************************************************************ '
-#else
-    WRITE(stdout,'(/5x,a)') '************************************************************************ '
-    WRITE(stdout,'(5x,a)')  'ELPA Library not found                                                   '
-    WRITE(stdout,'(5x,a)')  'Please install EPW with ELPA for faster and denser calculations          '
-    WRITE(stdout,'(5x,a)')  'Visit: https://elpa.mpcdf.mpg.de for installing ELPA                     '
-    WRITE(stdout,'(/5x,a)') '************************************************************************ '
-#endif
     !
     WRITE(stdout, '(/5x, a)') "Starting the self-consistent process"
     WRITE(stdout, '( 5x, a)') REPEAT('-',80)
@@ -989,16 +956,13 @@
       CALL read_Rp_in_S()
     ENDIF
     !
-    ALLOCATE(eigval(nktotf*nbnd_plrn), STAT = ierr)
-    IF (ierr /= 0) CALL errore('polaron_scf', 'Error allocating eigval', 1)
     !JLB: possibility of multiple displacements read from file, to calculate polaron energy landscape.
     !     Calculate and print the energies; .plrn files written to disk for last calculation only.
     DO itau = 1, init_ntau_plrn ! ntau_plrn=1 by default
       !
       IF (init_plrn == 6) dtau(:, :) = dtau_list(itau, :, :)
       !
-      !estmteRt = 1E3
-      eigval(:) = 1E3
+      estmteRt = 1E3
       esterr = 1E5
       DO iter = 1, niter_plrn
         ! Enforce the relation A_k = A*_{G-k} and normalize |A| = 1
@@ -1025,11 +989,7 @@
         dtau_diff = MAXVAL(ABS(REAL(dtau - dtau_save)))
         esterr = dtau_diff
         IF (dtau_diff < conv_thr_plrn .AND. iter > 1) THEN
-          !! IF(MAXVAL(ABS(REAL(dtau))) > alat / 2.d0) THEN
-          !! KL: dtau_max_plrn is a criteria of maximual polaron displacements
-          !! of a physical solution, which is 0.5d0 by default. 
-          !! When acoustic phonon modes are found to be important, one can try to increase. 
-          IF(MAXVAL(ABS(REAL(dtau))) > alat * dtau_max_plrn) THEN
+          IF(MAXVAL(ABS(REAL(dtau))) > alat / 2.d0) THEN
             CALL errore("polaron_scf","Non-physical solution, check initial guess and convergence.", 1)
           ENDIF
           ! converged, write the final value of eigenvalue
@@ -1051,34 +1011,22 @@
         ! we need the highest eigenvalues instead of the lowest eigenvalues
         ! To use KS_solver, which only gives the lowest eigenvalues,
         ! we multiply -1 to the Hamiltonian to get the lowest eigenvalues
-        IF (full_diagon_plrn .OR. use_gpu) THEN
-          IF (eigen_solver_plrn == 'lapack') THEN
-            ! Diagonalize Hamiltonian with Serial LAPACK subroutine
-            ! Used for testing or robust benchmark
-            !CALL diag_serial(estmteRt, eigvec)
-            CALL diag_serial(eigval, eigvec)
-#if defined(__ELPA) 
-          ELSEIF (eigen_solver_plrn == 'elpa') THEN
-            !CALL diag_elpa(estmteRt, eigvec)
-            CALL diag_elpa(eigval, eigvec)
-#endif
-          ENDIF
+        IF (full_diagon_plrn) THEN
+          ! Diagonalize Hamiltonian with Serial LAPACK subroutine
+          ! Used for testing or robust benchmark
+          CALL diag_serial(estmteRt, eigvec)
           !
-          !CALL mp_bcast(estmteRt, meta_ionode_id, world_comm)
-          CALL mp_bcast(eigval, meta_ionode_id, world_comm)
+          CALL mp_bcast(estmteRt, meta_ionode_id, world_comm)
           CALL mp_bcast(eigvec, meta_ionode_id, world_comm)
         ELSE
           ! Diagonalize Hamiltonian with Davidson Solver
-          !CALL diag_parallel(estmteRt, eigvec)
-          CALL diag_parallel(eigval, eigvec)
+          CALL diag_parallel(estmteRt, eigvec)
         ENDIF
-        !
         CALL stop_clock('DiagonH')
         !
         ! Reverse the eigenvalues if it is the hole polaron
-        !estmteRt(1:nstate_plrn) = (-type_plrn) * estmteRt(1:nstate_plrn)
-        eigval(:) = (-type_plrn) * eigval(:)
-        !
+        estmteRt(1:nstate_plrn) = (-type_plrn) * estmteRt(1:nstate_plrn)
+
         ! impose the time-reversal symmetry: A^T_k = A_k + A^*_{-k}
         IF (time_rev_A_plrn) CALL check_time_rev_sym(eigvec)
         CALL norm_plrn_wf(eigvec, REAL(nktotf, dp))
@@ -1092,47 +1040,21 @@
         ! TODO : use exact number instead of 20 in 20e15.7
         r_cry(1:3) = IMAG(LOG(berry_phase(1:3) * EXP(- twopi * ci * r0_plrn(1:3)))) / twopi
         r_cry(1:3) = r_cry(1:3) - NINT(r_cry(1:3))
-        !WRITE(stdout, '(5x, i5, 60e15.4)') iter, estmteRt(1:nstate_plrn) * ryd2ev, eplrnphon * ryd2ev, &
-        !   - eplrnelec * ryd2ev, (eplrnelec + eplrnphon) * ryd2ev, esterr
-        !! We only print the first eigenvalue during the iteration
-        !WRITE(stdout, '(5x, i5, 60e15.4)') iter, eigval(1) * ryd2ev, eplrnphon * ryd2ev, &
-        !   - eplrnelec * ryd2ev, (eplrnelec + eplrnphon) * ryd2ev, esterr
-        !! the selected excited-state polron eigenvalue is printed
-        WRITE(stdout, '(5x, i5, 60e15.4)') iter, eigval(istate_relax_plrn) * ryd2ev, eplrnphon * ryd2ev, &
+        WRITE(stdout, '(5x, i5, 60e15.4)') iter, estmteRt(1:nstate_plrn) * ryd2ev, eplrnphon * ryd2ev, &
            - eplrnelec * ryd2ev, (eplrnelec + eplrnphon) * ryd2ev, esterr
-        !eigval = estmteRt(1:nstate_plrn)
+        eigval = estmteRt
       ENDDO
       !
       ! Calculate and write the energies
-      IF (nstate_plrn .EQ. 1) THEN
-          !WRITE(stdout, '(5x, a, 50f16.7)') '      Eigenvalue (eV): ', eigval(1) * ryd2ev
-          WRITE(stdout, '(5x, a, 50f16.7)') '      Eigenvalue (eV): ', eigval(istate_relax_plrn) * ryd2ev
-      ELSE
-          WRITE(stdout, '(5x, a)') '      Eigenvalue (eV): '
-          DO iplrn = 1, nstate_plrn, 5
-              WRITE(stdout, '(5x, a, 5f16.7)') '      ', eigval(iplrn: MIN(iplrn+4, nstate_plrn)) * ryd2ev
-          ENDDO
-      ENDIF
+      WRITE(stdout, '(5x, a, 50f16.7)') '      Eigenvalue (eV): ', eigval * ryd2ev
       WRITE(stdout, '(5x, a, f16.7)')   '     Phonon part (eV): ', eplrnphon * ryd2ev
       WRITE(stdout, '(5x, a, f16.7)')   '   Electron part (eV): ', eplrnelec * ryd2ev
       IF (init_plrn == 6) THEN
-        !WRITE(stdout, '(5x, a, f16.7)') 'Formation Energy at this \dtau (eV): ', ((-type_plrn) * eigval - eplrnphon) * ryd2ev
-        !WRITE(stdout, '(5x, a, f16.7)') 'Formation Energy at this \dtau (eV): ', ((-type_plrn) * eigval(1) - eplrnphon) * ryd2ev
-        WRITE(stdout, '(5x, a, f16.7)') 'Formation Energy at this \dtau (eV): ', &
-                ((-type_plrn) * eigval(istate_relax_plrn) - eplrnphon) * ryd2ev
+        WRITE(stdout, '(5x, a, f16.7)') 'Formation Energy at this \dtau (eV): ', ((-type_plrn) * eigval - eplrnphon) * ryd2ev
       ELSE
         WRITE(stdout, '(5x, a, f16.7)')   'Formation Energy (eV): ', (eplrnelec + eplrnphon) * ryd2ev
       ENDIF
     ENDDO ! init_ntau_plrn
-    !
-    ! Save all eigenvalues
-    IF ((full_diagon_plrn) .AND. (eigen_solver_plrn == 'elpa') .AND. (my_pool_id == ionode_id)) THEN 
-      OPEN(UNIT = iufileigplrn, FILE = 'eigenvalues.elpa.plrn')
-      WRITE(iufileigplrn, '(5x, a, 2i12)') 'polaron eigenvalues (eV). ', nktotf, nbnd_plrn
-      DO iplrn = 1, nktotf*nbnd_plrn, 5
-        WRITE(iufileigplrn, '(5x, 5f16.7)') eigval(iplrn:MIN(iplrn+4, nktotf*nbnd_plrn)) * ryd2ev
-      ENDDO
-    ENDIF
     !
     ! Calculate and write Density of State of Bqnu and Ank
     WRITE(stdout, '(5x, a)') "Calculating density of states to save in dos.plrn"
@@ -1164,10 +1086,6 @@
       CALL scell_plrn_bmat_tran('Bmat2Dtau', .true., Bmat, nqtotf, nRp, Rp, nrr_q, ndegen_q, irvec_q, rws, nrws, dtau)
     ELSE
       CALL plrn_bmat_tran('Bmat2Dtau', .true., Bmat, nqf1, nqf2, nqf3, nrr_q, ndegen_q, irvec_q, rws, nrws, dtau)
-      IF (cal_acous_plrn) THEN
-        CALL plrn_bmat_tran('Bmat2Dtau', .true., Bmat, nqf1, nqf2, nqf3, nrr_q, ndegen_q, irvec_q, rws, nrws, &
-                            dtau_acoustic, acoustic_plrn=acoustic_plrn)
-      ENDIF
     ENDIF
     CALL stop_clock('Bqu_tran')
     CALL start_clock('write_files')
@@ -1181,17 +1099,11 @@
       CALL write_plrn_bmat(Bmat, 'Bmat.plrn', wf)
       ! Write dtau
       CALL write_plrn_bmat(dtau, 'dtau.plrn')
-      IF (cal_acous_plrn) THEN
-        CALL write_plrn_bmat(dtau_acoustic, 'dtau.acoustic.plrn')
-      ENDIF
       ! Write dtau in a user-friendly format for visulization
       IF (scell_mat_plrn) THEN
         CALL scell_write_plrn_dtau_xsf(dtau, nqtotf, nRp, Rp, as, 'dtau.plrn.xsf')
       ELSE
         CALL write_plrn_dtau_xsf(dtau, nqf1, nqf2, nqf3, 'dtau.plrn.xsf')
-      IF (cal_acous_plrn) THEN
-        CALL write_plrn_dtau_xsf(dtau_acoustic, nqf1, nqf2, nqf3, 'dtau.acoustic.plrn.xsf')
-      ENDIF
       ENDIF
     ENDIF
     CALL stop_clock('write_files')
@@ -1204,12 +1116,6 @@
     IF (ierr /= 0) CALL errore('polaron_scf', 'Error deallocating eigvec_wan', 1)
     DEALLOCATE(Bmat, STAT = ierr)
     IF (ierr /= 0) CALL errore('polaron_scf', 'Error deallocating Bmat', 1)
-    IF (cal_acous_plrn) THEN
-      DEALLOCATE(dtau_acoustic, STAT = ierr)
-      IF (ierr /= 0) CALL errore('polaron_scf', 'Error deallocating dtau_acoustic', 1)
-    ENDIF
-    DEALLOCATE(eigval, STAT = ierr)
-    IF (ierr /= 0) CALL errore('polaron_scf', 'Error deallocating eigval', 1)
     !
     CALL stop_clock('main_prln')
     !
@@ -1227,11 +1133,9 @@
     USE ep_constants,    ONLY : zero, czero, twopi, ci, two
     USE modes,           ONLY : nmodes
     USE global_var,      ONLY : xqf, wf, nqtotf, nktotf, nkf
-    USE input,           ONLY : type_plrn, nstate_plrn, istate_relax_plrn
+    USE input,           ONLY : type_plrn, nstate_plrn
     USE mp,              ONLY : mp_sum
     USE mp_global,       ONLY : inter_pool_comm
-    USE control_flags,   ONLY : iverbosity
-    USE io_global,       ONLY : stdout
     !
     IMPLICIT NONE
     !
@@ -1255,7 +1159,7 @@
     !! Phonon mode index
     INTEGER :: ibnd
     !! Electron band index
-    !INTEGER :: iplrn
+    INTEGER :: iplrn
     !! Polaron state index
     INTEGER :: indexkn1
     !! Combined k-point and band index
@@ -1285,22 +1189,18 @@
     ! indexkn1 -> nk, nktotf -> N_p
     ! eigvec(indexkn1, iplrn) -> A_{nk}
     ! etf_all(select_bands_plrn(ibnd), ik) - ef -> \epsilon_{nk}-\epsilon_{F}
-    IF (iverbosity == 5) WRITE(stdout, '(5x, a, i8)') 'istate_relax_plrn = ', istate_relax_plrn
     eplrnelec = zero
     ! TODO: what should we do in iplrn
-    !DO iplrn = 1, nstate_plrn
-    !iplrn = 1 !! KL: only the first (ground state) polaron is counted
+    DO iplrn = 1, nstate_plrn
       DO ik = 1, nkf
         ik_global = ikqLocal2Global(ik, nqtotf)
         DO ibnd = 1, nbnd_plrn
           indexkn1 = (ik_global - 1) * nbnd_plrn + ibnd
-          !eplrnelec = eplrnelec - type_plrn * ABS(eigvec(indexkn1, iplrn))**2 / nktotf *&
-          !   etf_all(select_bands_plrn(ibnd), ik_global)
-          eplrnelec = eplrnelec - type_plrn * ABS(eigvec(indexkn1, istate_relax_plrn))**2 &
-                 / nktotf * etf_all(select_bands_plrn(ibnd), ik_global)
+          eplrnelec = eplrnelec - type_plrn * ABS(eigvec(indexkn1, iplrn))**2 / nktotf *&
+             etf_all(select_bands_plrn(ibnd), ik_global)
         ENDDO
       ENDDO
-    !ENDDO
+    ENDDO
     CALL mp_sum(eplrnelec, inter_pool_comm)
     !
     !-----------------------------------------------------------------------
@@ -1810,6 +1710,7 @@
             CALL stop_clock('read_Hmat')
           ENDIF
           !
+          CALL start_clock('HdiagTerm')
           IF (isGVec(xqf(1:3, iq))) THEN
             ! Note that, ik is local index while ikq is global index,
             ! so even when q=0, ik \= ikq, but ik_global == ikq
@@ -1818,7 +1719,9 @@
             indexkn2 = (ikq - 1) * nbnd_plrn + ibnd
             Hamil(indexkn2, index_loc) = Hamil(indexkn2, index_loc) + ctemp
           ENDIF
+          CALL stop_clock('HdiagTerm')
           !
+          CALL start_clock('HOffDiagTerm')
           DO jbnd = 1, nbnd_plrn
             indexkn2 = (ikq - 1) * nbnd_plrn + jbnd
             DO inu = 1, nmodes
@@ -1828,6 +1731,7 @@
               Hamil(indexkn2, index_loc) = Hamil(indexkn2, index_loc) + ctemp
             ENDDO
           ENDDO
+          CALL stop_clock('HOffDiagTerm')
           IF (nhblock_plrn /= 1) THEN
             IF ((index_loc == hblocksize .OR. indexkn1 == nkf * nbnd_plrn)) THEN
               CALL start_clock('Write_Hmat')
@@ -1889,12 +1793,14 @@
     INTEGER :: lastn
     !! Upper bound for k-points in pools
     !
+    CALL start_clock('ik_l2g')
     CALL fkbounds(nkqtotf, startn, lastn)
     !
     ikqLocal2Global = startn + ikq - 1
     IF (ikqLocal2Global > lastn) THEN
       CALL errore('ikqLocal2Global', 'Index of k/q is beyond this pool.', 1)
     ENDIF
+    CALL stop_clock('ik_l2g')
     !
     !-----------------------------------------------------------------------
     END FUNCTION ikqLocal2Global
@@ -1935,9 +1841,8 @@
     SUBROUTINE cal_f_delta(energy, sigma, f_delta)
     !-----------------------------------------------------------------------
     !! Return EXP(-(energy/sigma)**2)
-    !! 07/24/25, KL: return normalized Gaussian distribution and clean up
     !-----------------------------------------------------------------------
-    USE ep_constants,  ONLY : twopi
+    USE ep_constants,  ONLY : ryd2mev, one, ryd2ev, two, zero
     !
     IMPLICIT NONE
     !
@@ -1948,8 +1853,7 @@
     REAL(KIND = DP), INTENT(out) :: f_delta(:)
     !! Gaussian function
     !
-    !f_delta = EXP(-(energy / sigma)**2)
-    f_delta = EXP(-energy**2 / (2*sigma**2))/SQRT(twopi*sigma**2)
+    f_delta = EXP(-(energy / sigma)**2)
     !
     !-----------------------------------------------------------------------
     END SUBROUTINE cal_f_delta
@@ -2130,7 +2034,7 @@
     !-----------------------------------------------------------------------
     USE global_var,    ONLY : nkf, nktotf, wf, nqtotf
     USE input,         ONLY : eps_acoustic, &
-                              g_start_band_plrn, istate_relax_plrn
+                              g_start_band_plrn
     USE ep_constants,  ONLY : czero, one, eps2, cone, eps8
     !
     IMPLICIT NONE
@@ -2149,8 +2053,8 @@
     !! Electron band index
     INTEGER :: jbnd
     !! Electron-band index
-    !INTEGER :: iplrn
-    !!! Polaron state index
+    INTEGER :: iplrn
+    !! Polaron state index
     INTEGER :: indexkn1
     !! Combined band and k-point index
     INTEGER :: indexkn2
@@ -2167,9 +2071,7 @@
       ikq = ikq_all(ik, iq)
       ik_global = ikqLocal2Global(ik, nktotf)
       ! TODO : what should do for iplrn?
-      ! KL: we should not run the loop over iplrn and 
-      !     istate_relax_plrn is used to select an excited-state polaron 
-      !DO iplrn = 1, 1
+      DO iplrn = 1, 1
         DO ibnd = 1, nbnd_plrn
           DO jbnd = 1, nbnd_plrn
             indexkn1 = (ikq - 1) * nbnd_plrn + ibnd
@@ -2180,13 +2082,12 @@
               prefac = czero
             ENDIF
             ! B_{q\nu} = \frac{1}{N_p}\sum_{nn'k}A^*_{n'k+q}\frac{g_{n'n\nu}(k, q)}{\hbar \omega_{q\nu}} A_{nk}
-            ! cal_Bmat = cal_Bmat + prefac * (eigvec(indexkn2, iplrn)) * CONJG(eigvec(indexkn1, iplrn)) * &
-            cal_Bmat = cal_Bmat + prefac * (eigvec(indexkn2, istate_relax_plrn)) * CONJG(eigvec(indexkn1, istate_relax_plrn)) * &
+            cal_Bmat = cal_Bmat + prefac * (eigvec(indexkn2, iplrn)) * CONJG(eigvec(indexkn1, iplrn)) * &
                (epf(select_bands_plrn(ibnd) - g_start_band_plrn + 1, &
                select_bands_plrn(jbnd) - g_start_band_plrn + 1, inu, ik)) !conjg
           ENDDO
         ENDDO
-      !ENDDO
+      ENDDO
     ENDDO
     ! JLB - discard zero or imaginary frequency modes
     IF (wf(inu, iq) < eps_acoustic) THEN
@@ -2300,7 +2201,6 @@
     !! Combined band and k-point index
     INTEGER :: indexkn2
     !! Combined band and k-point index
-    !! FIXME: nPlrn_l seems replicated with nstate_plrn
     INTEGER :: nPlrn_l
     !! Number of polaron states
     REAL(KIND = DP) :: norm
@@ -2337,327 +2237,6 @@
     !-----------------------------------------------------------------------
     END SUBROUTINE check_time_rev_sym
     !-----------------------------------------------------------------------
-#if defined(__ELPA)
-    !-----------------------------------------------------------------------
-    SUBROUTINE diag_elpa(estmteRt, eigvec_coef)
-    !-----------------------------------------------------------------------
-    !! This subroutine diagonalizes the full polaron Hamiltonian
-    !! using ELPA library
-    !! Implemented first version on 08/11/2025: S. Tiwari and K.F. Luo
-    !-----------------------------------------------------------------------
-    USE ep_constants,        ONLY : czero, twopi, ci, cone, zero, ryd2ev
-    USE global_var,          ONLY : nkf, nktotf, Hamil_save, index_save
-    USE input,               ONLY : nstate_plrn, &
-                                    type_plrn, nhblock_plrn
-    USE io_global,           ONLY : ionode, meta_ionode_id, stdout, ionode_id
-    USE mp_world,            ONLY : world_comm
-    USE mp_global,           ONLY : inter_pool_comm, my_pool_id, npool
-    USE mp,                  ONLY : mp_sum, mp_bcast, mp_barrier
-    USE control_flags,       ONLY : iverbosity
-    USE elpa
-    !
-    IMPLICIT NONE
-    !
-    class(elpa_t), pointer :: elp
-    !! Elpa API 
-    !
-    REAL(KIND = DP), INTENT(out) :: estmteRt(:)
-    !! Polaron eigenvalue
-    COMPLEX(KIND = DP), INTENT(out) :: eigvec_coef(:, :)
-    !! Polaron eigenvector coefficients
-    !
-    ! Local variable
-    INTEGER :: ierr
-    !! Error status
-    INTEGER :: ik
-    !! k-point counter
-    INTEGER :: ik_global
-    !! Global k-point index
-    INTEGER :: ibnd
-    !! Electron band counter
-    INTEGER :: indexkn1
-    !! Combined band and k-point index
-    INTEGER :: indexkn2
-    !! Combined band and k-point index
-    INTEGER :: info
-    !! FIXME
-    INTEGER :: mm
-    !! FIXME
-    INTEGER :: index_loc
-    !! FIXME
-    INTEGER :: index_blk
-    !! FIXME
-    INTEGER :: i, j, k, l, ipool
-    !! Counters
-    INTEGER :: tot, totx, toty, totn
-    !! Total number of matrix elements 
-    INTEGER, EXTERNAL                    :: numroc, INDXG2L, INDXG2P, INDXL2G
-    !! SCALAPACK variables
-    REAL(KIND = c_double), ALLOCATABLE   :: ev(:), RWORK(:)
-    !! Eigenvaues and RWORK for ZGEEV
-    COMPLEX(KIND = c_double) :: inter
-    !! Interaction strength e-p
-    COMPLEX(KIND = c_double),ALLOCATABLE :: al(:,:), zl(:,:), WORK(:), &
-                                            buff(:,:), H_f(:,:)
-    !! Hamiltonian distributed over processors, eigenvectors, ZGEEV Work,
-    !! Buffer array, full Hamiltonian
-    !
-    ! --------------------------------------------------------------------------------!!
-    !! All variables are for diagonalization
-    CHARACTER(len=8)                   :: task_suffix
-    !! ELPA related task 
-    INTEGER                            :: success
-    !! Success for ELPA diagonalization or not
-    INTEGER                            :: nblk
-    !! Block length for cyclic distribution
-    INTEGER                            :: np_rows, np_cols, na_rows, na_cols
-    !! Processor distribution in rows and columns
-    INTEGER                            :: my_prow, my_pcol, mpi_comm_rows, mpi_comm_cols
-    !! Present processor row and column, row/column communicators
-    INTEGER                            :: my_blacs_ctxt, sc_desc(9), nprow,npcol,mpierr
-    !! BLACS contexts, number of processor rows
-    INTEGER                            :: il, jl, kl, kp, jp, jg, kg
-    !! indices, l:local, g:global, p:processor
-    INTEGER, ALLOCATABLE               :: buff_ind(:,:)
-    !! BUffer array for redistribution
-    INTEGER, ALLOCATABLE               :: na_rows_max(:), na_cols_max(:)
-    !! maximum number of elements(row/column) in each processor
-    INTEGER, ALLOCATABLE               :: loc(:)
-    !! location in an array 
-    INTEGER                            :: STATUS
-    !! Status if diagonalization
-    INTEGER, PARAMETER                 :: error_units = 0
-    !! Error unit
-    INTEGER                            :: size_vec
-    !! Size of the leading dimension of the largest eigenvector
-    !!---------------------------------------------------------------------------------!!
-    nblk=8
-    tot = nktotf * nbnd_plrn
-    !
-    eigvec_coef = czero
-    estmteRt = zero
-    ! 
-    IF (iverbosity == 5) THEN
-       WRITE(stdout, '(/5x,a)'), '------------------------------'
-       WRITE(stdout, '(5x,a)'), 'iverbosity = 5, printing more info ...'
-       WRITE(stdout, '(5x,a)'), 'Using ELPA for diagonalization'
-       WRITE(stdout, '(5x, a, 3I10)'), 'nkf, nktotf, nbnd_plrn', nkf, nktotf, nbnd_plrn
-       WRITE(stdout, '(5x, a)'), 'WARNING: please ensure nkf (=nktotf/ncore) is integer'
-    ENDIF
-    !
-    ALLOCATE(Hamil_save(nkf * nbnd_plrn, nktotf * nbnd_plrn), STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating Hamil_save', 1)
-    ALLOCATE(index_save(nkf * nbnd_plrn), STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating index_save', 1)
-    !
-    ALLOCATE(na_rows_max(npool), STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating na_rows_max(npool)', 1)
-    ALLOCATE(na_cols_max(npool), STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating na_cols_max(npool)', 1)
-    !
-    DO np_cols = NINT(SQRT(REAL(npool))), 2, -1
-      IF (MOD(npool, np_cols) == 0 ) exit
-    ENDDO
-    ! at the end of the above loop, npools is always divisible by np_cols
-    np_rows = npool / np_cols
-    totn = tot
-    ! initialise BLACS
-    my_blacs_ctxt = inter_pool_comm
-    !
-    CALL BLACS_Gridinit(my_blacs_ctxt, 'C', np_rows, np_cols)
-    CALL BLACS_Gridinfo(my_blacs_ctxt, nprow, npcol, my_prow, my_pcol)
-    ! 
-    !
-    IF ((my_pool_id == ionode_id) .AND. (iverbosity == 5) ) THEN
-      WRITE(stdout,'(/5x,a)'),'| Past BLACS_Gridinfo.'
-    ENDIF
-    ! determine the neccessary size of the distributed matrices,
-    ! we use the scalapack tools routine NUMROC
-    !
-    na_rows = numroc(totn, nblk, my_prow, 0, np_rows)
-    na_cols = numroc(totn, nblk, my_pcol, 0, np_cols)
-    na_rows_max = 0
-    na_cols_max = 0
-    na_rows_max(my_pool_id + 1) = na_rows
-    IF (na_cols > 0) THEN
-      !
-      na_cols_max(my_pool_id + 1) = na_cols
-      !
-    ENDIF
-    CALL mp_barrier(inter_pool_comm)
-    CALL mp_sum(na_rows_max, inter_pool_comm)
-    CALL mp_sum(na_cols_max, inter_pool_comm)
-    CALL mp_barrier(inter_pool_comm)
-    totx = INT(maxval(na_rows_max))
-    toty = INT(maxval(na_cols_max))
-    !
-    IF ((my_pool_id == ionode_id) .AND. (iverbosity == 5))  THEN
-      WRITE(stdout, '(/5x,a,3I10)'), 'na_rows, na_cols, my_prow', na_rows, na_cols, my_prow
-      WRITE(stdout,'(5x,a,3I10)'), 'nprow, npcol, my_pcol', nprow, npcol, my_pcol
-    ENDIF
-    !  
-    ! set up the scalapack descriptor for the checks below
-    ! For ELPA the following restrictions hold:
-    ! - block sizes in both directions must be identical (args 4 a. 5)
-    ! - first row and column of the distributed matrix must be on
-    !   row/col 0/0 (arg 6 and 7)
-    !
-    CALL descinit(sc_desc, totn, totn, nblk, nblk, 0, 0, my_blacs_ctxt, na_rows, info)
-    !  
-    IF (info .NE. 0) THEN
-      WRITE(error_units,*) 'Error in BLACS descinit! info=',info
-      WRITE(error_units,*) 'Most likely this happend since you want to use'
-      WRITE(error_units,*) 'more MPI tasks than are possible for your'
-      WRITE(error_units,*) 'problem size (matrix size and blocksize)!'
-      WRITE(error_units,*) 'The blacsgrid can not be set up properly'
-      WRITE(error_units,*) 'Try reducing the number of MPI tasks...'
-     ! call MPI_ABORT(inter_pool_comm, 1, mpierr)
-    ENDIF
-    !  
-    ! Error is not assigned for these because there are some issus
-    ALLOCATE(al (na_rows, na_cols))
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating al,', 1)
-    ALLOCATE(zl (na_rows, na_cols))
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating zl,', 1)
-    ALLOCATE(ev (totn))
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error allocating ev,', 1)
-    al=(0.d0, 0.d0)
-    zl=(0.d0, 0.d0)
-    !
-    CALL mp_barrier(inter_pool_comm)
-    IF (iverbosity == 5) WRITE(stdout, '(/5x,a)') 'Passed initial array allocation'
-    !  
-    ! Distribute the Hamiltonian to different processors 
-    !
-    DO ipool = 1,npool 
-      Hamil_save(:, :) = czero
-      index_save(:) = 0  
-      l = 1
-      !WRITE(stdout,'(/5x,a,I90)') 'Finished core: ', ipool 
-      IF ((MOD(ipool, 20) == 0) .AND. (iverbosity == 5)) THEN
-        WRITE(stdout, '(5x, a, i10, a, i10)' ) 'Distributing Hamiltonian: ', ipool, '/', npool
-      ENDIF
-      !
-      DO ik = 1, nkf
-        ik_global = ikqLocal2Global(ik, nktotf)
-        DO ibnd = 1, nbnd_plrn
-          indexkn1 = (ik - 1) * nbnd_plrn + ibnd
-          !
-          index_loc = MOD(indexkn1 - 1, hblocksize) + 1
-          index_blk = INT((indexkn1 - 1) / hblocksize) + 1
-          IF (index_loc == 1 .AND. nhblock_plrn /= 1) CALL get_buffer(Hamil, lword_h, ihamil, index_blk)
-          !
-          indexkn2 = (ik_global - 1) * nbnd_plrn + ibnd
-          IF (my_pool_id + 1 == ipool) THEN
-            index_save(l) = indexkn2
-            Hamil_save(l, 1:nktotf * nbnd_plrn) = - type_plrn * Hamil(1:nktotf * nbnd_plrn, index_loc)
-            l = l+1
-          ENDIF
-        ENDDO
-      ENDDO
-      CALL mp_sum(Hamil_save,inter_pool_comm) 
-      CALL mp_sum(index_save,inter_pool_comm) 
-      DO i = 1, nkf * nbnd_plrn
-        DO j = 1, tot
-          !    
-          jg = index_save(i)
-          kg = j
-          !
-          inter = Hamil_save(i, j)
-          jl = INDXG2L(jg, nblk, 0, 0, nprow) !FLOOR((j-1)/REAL(nprow))!
-          jp = INDXG2P(jg, nblk, 0, 0, nprow)   !mod(j-1,nprow)
-          !
-          kl = INDXG2L(kg, nblk, 0, 0, npcol)!FLOOR((k-1)/REAL(npcol))
-          kp = INDXG2P(kg, nblk, 0, 0, npcol) !mod(k-1,npcol)
-          IF ((jp == my_prow) .AND. (kp == my_pcol)) THEN
-            !  
-            IF ((jl <= na_rows) .AND. (kl <= na_cols)) THEN
-              !
-              al(jl, kl) = inter
-              !
-            ENDIF
-          ENDIF
-        ENDDO
-      ENDDO
-    ENDDO
-    !
-    CALL mp_barrier(inter_pool_comm)
-    !
-    IF (iverbosity == 5) WRITE(stdout, '(5x,a)'),'Finished Hamiltonian setup for ELPA'
-    !  
-    ! Start ELPA diagonalization 
-    !  
-    IF (elpa_init(20180501) /= elpa_ok) THEN
-      WRITE(stdout, *), "ELPA API version not supported"
-      STOP
-    ENDIF
-    elp => elpa_allocate()    
-    !  
-    ! set parameters decribing the matrix and it's MPI distribution
-    CALL elp%set("na", totn, success)
-    CALL elp%set("nev", totn, success)
-    CALL elp%set("local_nrows", na_rows, success)
-    CALL elp%set("local_ncols", na_cols, success)
-    CALL elp%set("nblk", nblk, success)
-    CALL elp%set("mpi_comm_parent", inter_pool_comm, success)
-    CALL elp%set("process_row", my_prow, success)
-    CALL elp%set("process_col", my_pcol, success)
-    success = elp%setup()
-    CALL elp%set("solver", elpa_solver_2stage, success)
-    CALL elp%set("complex_kernel", elpa_solver_2stage, success)
-    ! Calculate eigenvalues/eigenvectors
-    !
-    IF (iverbosity == 5) WRITE(stdout, '(/5x,a)')'| Entering one-step ELPA solver ... '
-    !
-    CALL mp_barrier(inter_pool_comm) ! for correct timings only
-    CALL elp%eigenvectors(al, ev, zl, success)
-    CALL mp_barrier(inter_pool_comm) ! for correct timings only
-    !  
-    IF (iverbosity == 5) THEN
-      WRITE(stdout, '(5x,a)') '| One-step ELPA solver complete.'
-      WRITE(stdout, '(5x,a)'), 'The lowest 10 polaron eigenvalues (eV):'
-      DO i = 1, 10
-        WRITE(stdout,'(5x, i8, f12.6)') i, ev(i) * ryd2ev
-      ENDDO
-      WRITE(stdout, '(5x,a)'), '------------------------------'
-    ENDIF
-    !
-    estmteRt(:) = ev(:)
-    !
-    DO jl = 1, totx
-      IF ((MOD(jl, 500) == 0) .AND. (iverbosity == 5)) THEN
-        WRITE(stdout,'(5x, a, I10, a, I10)'),'Redistributing eigenvectors: ', jl, '/' , totx
-      ENDIF
-      DO kl = 1, toty
-        IF ((jl <= na_rows) .AND. (kl <= na_cols)) THEN
-          !
-          kg = INDXL2G(kl, nblk, my_pcol, 0, npcol)
-          jg = INDXL2G(jl, nblk, my_prow, 0, nprow)
-          IF ((kg > 0) .AND. (kg <= nstate_plrn)) THEN
-            eigvec_coef(jg, kg) = zl(jl, kl)
-          ENDIF
-          ! 
-        ENDIF
-      ENDDO
-    ENDDO
-    CALL mp_barrier(inter_pool_comm)
-    CALL mp_sum(eigvec_coef, inter_pool_comm)
-    ! 
-    DEALLOCATE(al, STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error deallocating al,', 1)
-    DEALLOCATE(ev, STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error deallocating ev,', 1)
-    DEALLOCATE(zl, STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error deallocating zl,', 1)
-    DEALLOCATE(Hamil_save, STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error deallocating Hamil_save,', 1)
-    DEALLOCATE(index_save, STAT = ierr)
-    IF (ierr /= 0) CALL errore('diag_elpa', 'Error deallocating index_save,', 1)
-    !
-    !-----------------------------------------------------------------------
-    END SUBROUTINE diag_elpa
-    !-----------------------------------------------------------------------
-#endif
     !-----------------------------------------------------------------------
     SUBROUTINE diag_serial(estmteRt, eigvec_coef)
     !-----------------------------------------------------------------------
@@ -2754,7 +2333,6 @@
       eigvec_coef = czero
       estmteRt = zero
       !
-      ! TODO: check out what is mm
       CALL ZHEGVX( 1, 'V', 'I', 'U', nktotf * nbnd_plrn, Hamil_save, nktotf * nbnd_plrn, Identity,&
          nktotf * nbnd_plrn, zero, zero, 1, nstate_plrn, zero, mm, estmteRt(1:nstate_plrn), &
          eigvec_coef, nktotf * nbnd_plrn, work, lwork, rwork, iwork, ifail, info)
@@ -2886,11 +2464,10 @@
       !
       CALL start_clock('cegterg_prln')
       CALL cegterg( h_psi_plrn, s_psi_plrn, .FALSE., g_psi_plrn, &
-        !npw, npwx, nstate_plrn, nstate_plrn * david_ndim_plrn, 1, psi, ethrdg, &
-        npw, npwx, nstate_plrn, david_ndim_plrn, 1, psi, ethrdg, &
+        npw, npwx, nstate_plrn, nstate_plrn * david_ndim_plrn, 1, psi, ethrdg, &
         estmteRt, btype, notcnv, .FALSE., dav_iter, nhpsi)
       CALL start_clock('cegterg_prln')
-      IF(adapt_ethrdg_plrn .AND. ionode) WRITE(stdout, "(a, E14.6, I6, E14.6)") "   ", ethrdg, dav_iter, estmteRt(1)
+      IF(adapt_ethrdg_plrn .AND. ionode) WRITE(stdout, "(a, E14.6, I6, E14.6)") "   ", ethrdg, dav_iter, estmteRt
       IF(notcnv > 0 .AND. ionode) WRITE(stdout, "(a)") "   WARNING: Some eigenvalues not converged, &
       &check initialization, ethrdg_plrn or try adapt_ethrdg_plrn"
       !
@@ -3239,8 +2816,6 @@
     !! KS eigenvalues on global fine grid
     COMPLEX(KIND = DP), INTENT(in) :: eigvec_coef(:, :)
     !! Polaron wave function coefficients in Bloch (Ank) or Wannier (Amp) basis
-    COMPLEX(KIND = DP) :: phase
-    !! phase of the first element of the first polaron eigenvector
     !
     ! Local variables
     INTEGER :: indexkn1
@@ -3259,15 +2834,8 @@
     ELSE
       nbnd_out = nbndsub
     ENDIF
-    ! now rotate all the eigenvectors by a global phase
-    ! to ensure the first element of the first eigenvector
-    ! is pure real - KL
-    phase = EXP(-CMPLX(0.0_DP, ATAN2(AIMAG(eigvec_coef(1, 1)), REAL(eigvec_coef(1,1)))))
-    phase = phase / ABS(phase)
     !
     OPEN(UNIT = iwfplrn, FILE = TRIM(filename))
-    !
-    !WRITE(iwfplrn, '(a, 3f22.12)') 'The global phase', phase, ABS(phase)
     !
     IF (scell_mat_plrn) THEN
       WRITE(iwfplrn, '(a, 3I10)') 'Scell', nktotf, nbndsub, nstate_plrn
@@ -3280,13 +2848,10 @@
         DO iplrn = 1, nstate_plrn
           indexkn1 = (ik - 1) * nbnd_out + ibnd
           IF (PRESENT(enk_all)) THEN
-            !WRITE(iwfplrn, '(2I5, 4f15.7)') ik, ibnd, enk_all(select_bands_plrn(ibnd), ik) * ryd2ev, &
-            WRITE(iwfplrn, '(I12, I5, 4f15.7)') ik, ibnd, enk_all(select_bands_plrn(ibnd), ik) * ryd2ev, &
-              ! eigvec_coef(indexkn1, iplrn), ABS(eigvec_coef(indexkn1, iplrn))
-               eigvec_coef(indexkn1, iplrn) * phase, ABS(eigvec_coef(indexkn1, iplrn))
+            WRITE(iwfplrn, '(2I5, 4f15.7)') ik, ibnd, enk_all(select_bands_plrn(ibnd), ik) * ryd2ev, &
+               eigvec_coef(indexkn1, iplrn), ABS(eigvec_coef(indexkn1, iplrn))
           ELSE
-            !WRITE(iwfplrn, '(2f15.7)') eigvec_coef(indexkn1, iplrn)
-            WRITE(iwfplrn, '(2f15.7)') eigvec_coef(indexkn1, iplrn) * phase
+            WRITE(iwfplrn, '(2f15.7)') eigvec_coef(indexkn1, iplrn)
           ENDIF
         ENDDO
       ENDDO
@@ -3330,28 +2895,21 @@
     !! Number of polaron states    
     !
     ! Local variables
-    LOGICAL :: scell_
-    !! Dummy variable to set a default value (.FALSE.) for scell
     CHARACTER(LEN = 5) :: dmmy
     !! Dummy variable to read from scell wf file
     !
     !
-    OPEN(UNIT = iwfplrn, FILE = TRIM(filename))
+    OPEN(UNIT = iwfplrn, FILE = 'Amp.plrn')
     !
-    scell_ = .FALSE.
-    IF (PRESENT(scell)) scell_ = scell
-    !
-    IF (scell_) THEN
-      READ(iwfplrn, '(a, 3I10)') dmmy, nktotf_p, nbndsub_p, nplrn_p
-      !READ(iwfplrn, '(a, 3I10)') dmmy, nktotf_p, nbndsub_p, nPlrn_p
+    IF (PRESENT(scell) .AND. scell) THEN
+      READ(iwfplrn, '(a, 3I10)') dmmy, nktotf_p, nbndsub_p, nPlrn_p
       ! nkf1_p, nkf2_p, nkf3_p should never be called if scell=.true.
       ! Just assigning an arbitrary value
       nkf1_p = 0
       nkf2_p = 0
       nkf3_p = 0
     ELSE
-      READ(iwfplrn, '(6I10)') nkf1_p, nkf2_p, nkf3_p, nktotf_p, nbndsub_p, nplrn_p
-      !READ(iwfplrn, '(6I10)') nkf1_p, nkf2_p, nkf3_p, nktotf_p, nbndsub_p, nPlrn_p
+      READ(iwfplrn, '(6I10)') nkf1_p, nkf2_p, nkf3_p, nktotf_p, nbndsub_p, nPlrn_p
       IF(nkf1_p * nkf2_p * nkf3_p /= nktotf_p) THEN
         CALL errore("read_plrn_wf_grid", 'Amp.plrn'//'Not generated from the uniform grid!', 1)
       ENDIF
@@ -3425,8 +2983,7 @@
         DO iplrn = 1, nplrn_p
           indexkn1 = (ik - 1) * nbndsub_p + ibnd
           IF(PRESENT(enk_all)) THEN ! Ank.plrn is read
-            !READ(iwfplrn, '(2I5, 3f15.7)') i1, i2, r1, eigvec_coef(indexkn1, iplrn)
-            READ(iwfplrn, '(I12, I5, 3f15.7)') i1, i2, r1, eigvec_coef(indexkn1, iplrn)
+            READ(iwfplrn, '(2I5, 3f15.7)') i1, i2, r1, eigvec_coef(indexkn1, iplrn)
           ELSE ! Amp.plrn is read
             READ(iwfplrn, '(2f15.7)') eigvec_coef(indexkn1, iplrn)
           ENDIF
@@ -3521,18 +3078,13 @@
     !! Number of phonon modes 
     !
     ! Local variables
-    LOGICAL :: scell_
-    !! Dummy variable to set a default value (.FALSE.) for scell
     CHARACTER(LEN = 5) :: dmmy
     !! Dummy variable to read from scell wf file
     !
     !
     OPEN(UNIT = idtauplrn, FILE = 'dtau.plrn')
     !
-    scell_ = .FALSE.
-    IF (PRESENT(scell)) scell_ = scell
-    !
-    IF (scell_) THEN
+    IF (PRESENT(scell) .AND. scell) THEN
       READ(idtauplrn, '(a, 3I10)') dmmy, nqtotf_p, nmodes_p
       ! nkf1_p, nkf2_p, nkf3_p should never be called if scell=.true.
       ! Just assigning an arbitrary value
@@ -3700,7 +3252,9 @@
     COMPLEX(KIND = DP) :: cufkk(nbndsub, nbndsub)
     !! U_{mn} matrices after interpolated KS Hamiltonian diagonalization
     COMPLEX(KIND = DP) :: cfac(nrr_k)
-    !!! Exponential factor for Hamiltonian transformation
+    !! Exponential factor for Hamiltonian transformation
+    COMPLEX(KIND = DP) :: expTable(3)
+    !! Table for exponential factors
     !
     nkf_p(1:3) = (/nkf1_p, nkf2_p, nkf3_p/)
     IF (nbndsub_p /= nbndsub) CALL errore('plrnwfwan2bloch','Different bands included in last calculation!', 1)
@@ -3725,6 +3279,7 @@
     eigvecout = czero
     DO ik = 1, nkf
       xxk = xkf(1:3, 2 * ik - 1)
+      expTable(1:3) = EXP( twopi * ci * xxk(1:3) )
       ik_global = ikqLocal2Global(ik, nktotf)
       !
       IF (t_rev) THEN
@@ -3746,7 +3301,8 @@
         ENDIF
         DO ikglob = 1, nkf1_p * nkf2_p * nkf3_p
           i_vec(1:3) = MODULO(index_Rp(ikglob, nkf_p) + center_shift, nkf_p)
-          ctemp = EXP(CMPLX(0.0_DP, twopi * DOT_PRODUCT(xxk, i_vec), KIND = DP))
+          ! Same as EXP(twopi * ci * DOT_PRODUCT((/ix, iy, iz/), xxk)), to save time
+          ctemp = PRODUCT(expTable(1:3)**i_vec(1:3))
           DO ibnd = 1, nbndsub_p ! loop over all Wannier state m
             DO jbnd = 1, nbnd_plrn ! loop over all Bloch state n
               indexkn1 = (ikglob - 1) * nbndsub + ibnd !mp
@@ -3915,7 +3471,6 @@
     USE io_var,        ONLY : iwfplrn
     USE mp_world,      ONLY : world_comm
     USE mp,            ONLY : mp_bcast
-    USE input,         ONLY : nstate_plrn
     !
     IMPLICIT NONE
     !
@@ -3977,15 +3532,11 @@
     !
     ip_center = index_Rp(i_center(1) / nbndsub_p + 1, (/nkf1_p, nkf2_p, nkf3_p/))
     WRITE(stdout, '(5x, a, i8, 3i5)') "The largest Amp ", i_center(1), ip_center
-    WRITE(stdout, '(5x, a, i8)') "The number of polaron states in Amp.plrn: ", nplrn_p
-    WRITE(stdout, '(5x, a, i8)') "The number of polaron states to be interpolated: ", nstate_plrn
     !
     ! JLB: kpg_map cannot be generally defined in interpolation k-paths,
     !      thus t_rev set to .false.
     CALL plrn_eigvec_tran('Wan2Bloch', .FALSE., eigvec_wan, nkf1_p, nkf2_p, nkf3_p, nbndsub_p, &
        nrr_k, ndegen_k, irvec_r, dims, eigvec, ip_center)
-    !
-    WRITE(stdout, '(5x, a)') "Polaron states have been interpolated to Bloch basis."
     !
     CALL write_plrn_wf(eigvec, 'Ank.band.plrn', etf_all)
     !
@@ -4103,7 +3654,7 @@
     !-----------------------------------------------------------------------------------
     !-----------------------------------------------------------------------------------
     SUBROUTINE plrn_bmat_tran(ttype, t_rev, mat_in, nqf1_p, nqf2_p, nqf3_p, &
-          nrr_q, ndegen_q, irvec_q, rws, nrws, mat_out, ip_center, acoustic_plrn)
+          nrr_q, ndegen_q, irvec_q, rws, nrws, mat_out, ip_center)
     !-----------------------------------------------------------------------------------
     !! Fourier transform between Bmat and dtau,
     !! Eq.(39) of PRB 99, 235139 (2019).
@@ -4144,8 +3695,6 @@
     !! Number of real-space Wigner-Seitz
     INTEGER, INTENT(in), OPTIONAL :: ip_center(1:3)
     !! Coordinates of polaron center, for shifting supercell
-    REAL(KIND = DP), INTENT(in), OPTIONAL :: acoustic_plrn
-    !! the cutoff frequency of acoustic phonon modes in dtau.acoustic.plrn.xsf
     REAL(KIND = DP), INTENT(in) :: rws(:, :)
     !! Real-space wigner-Seitz vectors
     COMPLEX(KIND = DP), INTENT(in) :: mat_in(:, :)
@@ -4190,6 +3739,8 @@
     !! Phonon frequency squared
     COMPLEX(KIND = DP) :: dtemp
     !! Prefactor
+    COMPLEX(KIND = DP) :: expTable(3)
+    !! Multiplications within exponential
     COMPLEX(KIND = DP) :: uf(nmodes, nmodes)
     !! Phonon eigenvectors
     !
@@ -4225,6 +3776,7 @@
           mirror_q = .true.
         ENDIF
       ENDIF
+      expTable(1:3) = EXP(twopi * ci * xxq(1:3))
       !
       ! Get phonon eigenmode and eigenfrequencies
       IF (.NOT. lifc) THEN
@@ -4253,10 +3805,6 @@
       !!IF(t_rev .and. iq > iqpg) uf = CONJG(uf) !transpose
       DO inu = 1, nmodes ! inu -> nu
         IF (wf(inu, iq) < eps_acoustic) CYCLE !JLB - cycle zero and imaginary frequency modes
-        IF (PRESENT(acoustic_plrn)) THEN
-          IF (wf(inu, iq) > acoustic_plrn) CYCLE 
-          ! KL - include only modes with frequency lower than acoustic_plrn
-        ENDIF
         DO ika = 1, nmodes ! ika -> kappa alpha
           ina = (ika - 1) / 3 + 1
           ctemp = DSQRT(two / (wf(inu, iq) * amass(ityp(ina))))
@@ -4268,7 +3816,8 @@
           DO iRp = ip_start, ip_end !, (nqf1_p + 1)/2
             Rp_vec(1:3) = MODULO(index_Rp(iRp, nqf_p) + center_shift, nqf_p)
             ! D_{\kappa\alpha\nu,p}(q) = e_{\kappa\alpha,\nu}(q) \exp(iq\cdot R_p)
-            dtemp = uf(ika, inu) * EXP(CMPLX(0.0_DP, twopi * DOT_PRODUCT(xxq, Rp_vec), KIND = DP))
+            !dtemp = uf_q(ika, inu, iq) * PRODUCT(expTable(1:3)**Rp_vec(1:3))
+            dtemp = uf(ika, inu) * PRODUCT(expTable(1:3)**Rp_vec(1:3))
             IF (itype == 1) THEN ! Bqv -> dtau
               ! \Delta \tau_{\kappa\alpha p} = -\frac{1}{N_p} \sum_{q\nu} C_{\kappa\nu q} D_{\kappa\alpha\nu q}  B^*_{q\nu}
               ! Dtau(iRp, ika) = Dtau(iRp, ika) + conjg(B(iq, inu)) * ctemp * dtemp
@@ -4444,8 +3993,7 @@
     !! Compute the DOS for Ank and Bqv coefficients
     !-----------------------------------------------------------------------------------
     USE input,         ONLY : nDOS_plrn, edos_max_plrn, edos_min_plrn, edos_sigma_plrn,   &
-                              pdos_max_plrn, pdos_min_plrn, pdos_sigma_plrn,              &
-                              istate_relax_plrn
+                              pdos_max_plrn, pdos_min_plrn, pdos_sigma_plrn
     USE global_var,    ONLY : nqtotf, nktotf, wf
     USE io_var,        ONLY : idosplrn
     USE modes,         ONLY : nmodes
@@ -4470,8 +4018,8 @@
     !! Phonon mode counter
     INTEGER :: ik
     !! k-point counter
-    !INTEGER :: iplrn
-    !!! Polaron state counter
+    INTEGER :: iplrn
+    !! Polaron state counter
     INTEGER :: ibnd
     !! Electron band counter
     INTEGER :: indexkn1
@@ -4484,8 +4032,6 @@
     !! Ank DOS
     REAL(KIND = DP), ALLOCATABLE :: pdos(:)
     !! Bqv DOS
-    REAL(KIND = DP), ALLOCATABLE :: sdos(:)
-    !! Sqv=wqv|Bqv|^2/2 DOS: Huang-Rhys factor
     REAL(KIND = DP), ALLOCATABLE :: edos_all(:)
     !! Electron DOS
     REAL(KIND = DP), ALLOCATABLE :: pdos_all(:)
@@ -4519,15 +4065,13 @@
     DO ik = 1, nktotf
       DO ibnd = 1, nbnd_plrn
         ! TODO : iplrn
-        !  KL: we should not run the loop over iplrn
-        !DO iplrn = 1, 1
+        DO iplrn = 1, 1
           CALL cal_f_delta(e_grid - (etf_all(select_bands_plrn(ibnd), ik) * ryd2ev), &
              edos_sigma_plrn, f_tmp)
           indexkn1 = (ik - 1) * nbnd_plrn + ibnd
-          !edos = edos + (ABS(eigvec_coef(indexkn1, iplrn))**2) * f_tmp
-          edos = edos + (ABS(eigvec_coef(indexkn1, istate_relax_plrn))**2) * f_tmp
+          edos = edos + (ABS(eigvec_coef(indexkn1, iplrn))**2) * f_tmp
           edos_all = edos_all + f_tmp
-        !ENDDO
+        ENDDO
       ENDDO
     ENDDO
     !
@@ -4537,8 +4081,6 @@
     IF (ierr /= 0) CALL errore('calc_den_of_state', 'Error allocating pdos', 1)
     ALLOCATE(pdos_all(nDOS_plrn), STAT = ierr)
     IF (ierr /= 0) CALL errore('calc_den_of_state', 'Error allocating pdos_all', 1)
-    ALLOCATE(sdos(nDOS_plrn), STAT = ierr)
-    IF (ierr /= 0) CALL errore('calc_den_of_state', 'Error allocating sdos', 1)
     !
     temp = MAXVAL(wf) * ryd2mev + 10.0_dp
     IF (pdos_max_plrn < temp) pdos_max_plrn = temp
@@ -4556,17 +4098,15 @@
       DO inu = 1, nmodes
         CALL cal_f_delta(p_grid - wf(inu, iq) * ryd2mev, pdos_sigma_plrn, f_tmp)
         pdos = pdos + (ABS(bqv_coef(iq, inu))**2) * f_tmp
-        sdos = sdos + (wf(inu,iq)*ABS(bqv_coef(iq, inu))**2) * f_tmp
         pdos_all = pdos_all + f_tmp
       ENDDO
     ENDDO
     !
     OPEN(UNIT = idosplrn, FILE = 'dos.plrn')
-    !WRITE(idosplrn, '(/2x, a/)') '#energy(ev)  A^2   edos  energy(mev)  B^2  pdos'
-    WRITE(idosplrn, '(/2x, a/)') '#energy(ev)  A^2   edos  energy(mev)  B^2  pdos  sdos'
+    WRITE(idosplrn, '(/2x, a/)') '#energy(ev)  A^2   edos  energy(mev)  B^2  pdos'
     DO idos = 1, nDOS_plrn
-      WRITE(idosplrn, '(7f15.7)') e_grid(idos), edos(idos), &
-         edos_all(idos), p_grid(idos), pdos(idos), pdos_all(idos), sdos(idos)
+      WRITE(idosplrn, '(6f15.7)') e_grid(idos), edos(idos), &
+         edos_all(idos), p_grid(idos), pdos(idos), pdos_all(idos)
     ENDDO
     CLOSE(idosplrn)
     !
@@ -4584,8 +4124,6 @@
     IF (ierr /= 0) CALL errore('calc_den_of_state', 'Error allocating p_grid', 1)
     DEALLOCATE(pdos)
     IF (ierr /= 0) CALL errore('calc_den_of_state', 'Error allocating pdos', 1)
-    DEALLOCATE(sdos)
-    IF (ierr /= 0) CALL errore('calc_den_of_state', 'Error allocating sdos', 1)
     !-----------------------------------------------------------------------------------
     END SUBROUTINE calc_den_of_state
     !-----------------------------------------------------------------------------------
@@ -4595,8 +4133,7 @@
     !! Write polaron wave function in real space to file.
     !-----------------------------------------------------------------------------------
     USE ep_constants,  ONLY : zero, czero, cone, twopi, ci, bohr2ang
-    USE input,         ONLY : nbndsub, step_wf_grid_plrn, &
-                              plot_psir_plrn, lsign_psir_plrn
+    USE input,         ONLY : nbndsub, step_wf_grid_plrn
     USE io_global,     ONLY : stdout, ionode, meta_ionode_id
     USE io_var,        ONLY : ipsirplrn
     USE mp_world,      ONLY : world_comm
@@ -4685,16 +4222,6 @@
     !! Polaron displacements in real space
     COMPLEX(KIND = DP), ALLOCATABLE :: cvec(:)
     !! Polaron wave function magnitude squared at each grid point
-    REAL(KIND = DP), ALLOCATABLE :: sign_psir(:)
-    !! Sign of the polaron wave function at each grid point
-    REAL(DP)                        :: progress(11)
-    !! Array to store the progress of the calculation
-    REAL(DP)                        :: counter, counter_tot
-    !! Counters for computing current progress
-    INTEGER                         :: iprogress
-    !! Counters for computing current progress
-    CHARACTER(LEN = 256) :: tmpch
-    !! Temporary character to assign name to psir files
     !
     ! read Amp.plrn, save eigvec_wan for the latter use
     IF (ionode) THEN
@@ -4739,17 +4266,10 @@
     cell(1:3, 2) = at(1:3, 2) * nqf_p(2) * alat
     cell(1:3, 3) = at(1:3, 3) * nqf_p(3) * alat
     !
-    IF (plot_psir_plrn == 1) THEN
-      plrn_file = 'psir_plrn.xsf'
-    ELSE
-      WRITE(tmpch,'(I6)') plot_psir_plrn 
-      plrn_file = 'psir_plrn_' // TRIM(ADJUSTL(tmpch)) // '.xsf'
-    ENDIF
+    plrn_file = 'psir_plrn.xsf'
     ! Write the file head including information of structures
     IF (ionode) THEN
-      IF (plot_psir_plrn == 1) THEN
-        CALL write_plrn_dtau_xsf(dtau, nqf_p(1), nqf_p(2), nqf_p(3), plrn_file, species)
-      ENDIF
+      CALL write_plrn_dtau_xsf(dtau, nqf_p(1), nqf_p(2), nqf_p(3), plrn_file, species)
     END IF
     !
     orig(1:3) = zero
@@ -4770,32 +4290,13 @@
     !
     ALLOCATE(cvec(1:n_grid_super(1)), STAT = ierr)
     IF (ierr /= 0) CALL errore('write_real_space_wavefunction', 'Error allocating cvec', 1)
-    ALLOCATE(sign_psir(1:n_grid_super(1)), STAT = ierr)
-    IF (ierr /= 0) CALL errore('write_real_space_wavefunction', 'Error allocating sign_psir', 1)
     !
     CALL fkbounds(nqtotf_p, ip_min, ip_max)
     !
     ctemp = czero
-    progress = (/0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0/)
-    iprogress = 1
-    counter_tot = n_grid_super(2) * n_grid_super(3)
-    IF(lsign_psir_plrn) THEN
-        WRITE(stdout, "(5x, 'lsign_psir_plrn is turned on, ')")
-        WRITE(stdout, "(5x, 'the sign of polaron wavefunction is retained.')")
-    ENDIF
     DO nzz = 1, n_grid_super(3), step_wf_grid_plrn
       DO nyy = 1, n_grid_super(2), step_wf_grid_plrn
         cvec = czero
-        sign_psir = zero
-        !
-        ! report progress 
-        counter =  REAL(nzz, KIND=DP) * nyy
-        !
-        IF ( counter / counter_tot > progress(iprogress)) THEN
-          WRITE(stdout, '(5x, a, 1F5.2, a)') 'Current progress: ', &
-                counter / counter_tot * 100, '%'
-          iprogress = iprogress + 1
-        ENDIF
         DO nxx = 1, n_grid_super(1), step_wf_grid_plrn
           DO iRp = ip_min, ip_max !-nqf_p(3)/2, (nqf_p(3)+1)/2
             Rp_vec(1:3) = index_Rp(iRp, nqf_p)
@@ -4810,26 +4311,16 @@
                 DO ibnd = 1, nbndsub !TODO change to nbndsub
                   indexkn1 = (iRp - 1) * nbndsub + ibnd
                   !TODO eigvec_wan(indexkn1, 1) should be eigvec_wan(indexkn1, iplrn)
-                  !cvec(nxx) = cvec(nxx)  +  eigvec_wan(indexkn1, 1) * wann_func(ig_vec(1), ig_vec(2), ig_vec(3), ibnd)
-                  cvec(nxx) = cvec(nxx)  +  eigvec_wan(indexkn1, plot_psir_plrn) * &
-                              wann_func(ig_vec(1), ig_vec(2), ig_vec(3), ibnd)
+                  cvec(nxx) = cvec(nxx)  +  eigvec_wan(indexkn1, 1) * wann_func(ig_vec(1), ig_vec(2), ig_vec(3), ibnd)
                 ENDDO !ibnd
               ENDIF
             ENDDO ! iscx
           ENDDO ! ipx
         ENDDO ! nxx
         CALL mp_sum(cvec, inter_pool_comm)
-        IF (ionode) THEN
-          !KL: retain the sign of psir
-          IF(lsign_psir_plrn) THEN
-            sign_psir(:) = DBLE(cvec(:))
-            sign_psir(:) = SIGN(1.d0, sign_psir(:))
-            WRITE (ipsirplrn, '(5e13.5)', ADVANCE='yes') &
-              ABS(cvec(::step_wf_grid_plrn))**2 * sign_psir(::step_wf_grid_plrn)
-          ELSE
-            !JLB: Changed to |\Psi(r)|^{2}, I think it's physically more meaningful
-            WRITE (ipsirplrn, '(5e13.5)', ADVANCE='yes') ABS(cvec(::step_wf_grid_plrn))**2
-          ENDIF
+        IF(ionode) THEN
+          !JLB: Changed to |\Psi(r)|^{2}, I think it's physically more meaningful
+          WRITE (ipsirplrn, '(5e13.5)', ADVANCE='yes') ABS(cvec(::step_wf_grid_plrn))**2
         ENDIF
         ! Calculate the center of polaron
         ! TODO: not parallel, all the processors are doing the same calculations
@@ -5363,20 +4854,6 @@
     !
     !-----------------------------------------------------------------------------------    
     END SUBROUTINE plrn_close
-    !-----------------------------------------------------------------------------------
-    !-----------------------------------------------------------------------------------
-    SUBROUTINE plrn_collect_image()
-    !-----------------------------------------------------------------------------------
-    !! collect data from multiple images
-    !-----------------------------------------------------------------------------------
-    USE mp,            ONLY : mp_sum
-    USE mp_images,     ONLY : inter_image_comm
-    USE input,         ONLY : restart_plrn, io_lvl_plrn
-    IF ((.NOT. restart_plrn) .AND. (io_lvl_plrn == 0)) THEN
-      CALL mp_sum(epfall, inter_image_comm)
-    ENDIF
-    !-----------------------------------------------------------------------------------    
-    END SUBROUTINE plrn_collect_image
     !-----------------------------------------------------------------------------------
   !  
   !-----------------------------------------------------------------------------------

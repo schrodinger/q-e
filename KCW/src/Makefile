@@ -2,8 +2,6 @@
 
 include ../../make.inc
 
-VPATH = @srcdir@
-
 # location of needed modules and included files (if any)
 MODFLAGS= $(BASEMOD_FLAGS) \
           $(MOD_FLAG)../../PW/src \
@@ -58,28 +56,22 @@ kcw_init_q.o\
 kcw_allocate_q.o\
 kcw_deallocate_q.o\
 setup_coulomb_exx.o\
-coulomb.o\
-find_IBZ_q.o\
-kcw_kpoint_grid.o\
-write_qlist_ibz.o\
-read_qlist_ibz.o\
-kcw_read_sym.o\
-kcw_write_sym.o\
-kcw_deallocate_symmetry_arrays.o
+coulomb.o
+#restore_symm.o 
+#check_density.o 
+#setup_coulomb.o\
 
 LRMODS = ../../LR_Modules/liblrmod.a
-PWOBJS = ../../PW/src/libpw.a 
+PWOBJS = ../../PHonon/PH/libph.a ../../PW/src/libpw.a ### FIXME: libph.a is needed to call run_nsn_ph (to apply t_rev)
 QEMODS = ../../Modules/libqemod.a ../../KS_Solvers/libks_solvers.a ../../upflib/libupf.a ../../XClib/xc_lib.a \
          ../../FFTXlib/src/libqefft.a ../../LAXlib/libqela.a ../../UtilXlib/libutil.a ../../dft-d3/libdftd3qe.a \
-         ../..//MBD/libmbd.a
+          ../..//MBD/libmbd.a
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs lrmods
-include ../../install/tldeps
+TLDEPS= pwlibs lrmods pp w90 phlibs #Dependency. To be compiled first
 
-all : kcwlib kcw.x clean_partial
+all : tldeps libs-kcw kcw.x clean_partial
 
-kcwlib : libkcw.a
+libs-kcw : libkcw.a
 
 libkcw.a : $(KI_OBJS)
 	$(AR) $(ARFLAGS) $@ $?
@@ -91,6 +83,10 @@ kcw.x:  kcw.o libkcw.a $(LRMODS) $(PWOBJS) $(QEMODS) $(LIBOBJS)
         $(LIBOBJS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../KCW/src/$@ . )
 
+tldeps :
+	if test -n "$(TLDEPS)" ; then \
+	( cd ../.. ; $(MAKE) $(TLDEPS) || exit 1 ) ; fi
+
 clean :
 	- /bin/rm -f *.x *.o *.a *~ *.F90 *.d *.mod *.i *.L *__genmod.f90 *__genmod.mod ../../bin/kcw.x
 
@@ -98,3 +94,4 @@ clean_partial :
 	- /bin/rm -f *__genmod.f90 *__genmod.mod
 
 include make.depend
+# DO NOT DELETE

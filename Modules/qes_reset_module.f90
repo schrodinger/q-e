@@ -48,15 +48,10 @@ MODULE qes_reset_module
     MODULE PROCEDURE qes_reset_HubbardInterSpecieV
     MODULE PROCEDURE qes_reset_SiteMoment
     MODULE PROCEDURE qes_reset_HubbardJ
-    MODULE PROCEDURE qes_reset_vector
-    MODULE PROCEDURE qes_reset_HubbardM
     MODULE PROCEDURE qes_reset_ChannelOcc
     MODULE PROCEDURE qes_reset_HubbardOcc
     MODULE PROCEDURE qes_reset_SitMag
     MODULE PROCEDURE qes_reset_starting_ns
-    MODULE PROCEDURE qes_reset_integerVector
-    MODULE PROCEDURE qes_reset_orderUm
-    MODULE PROCEDURE qes_reset_matrix
     MODULE PROCEDURE qes_reset_Hubbard_ns
     MODULE PROCEDURE qes_reset_HubbardBack
     MODULE PROCEDURE qes_reset_vdW
@@ -127,7 +122,9 @@ MODULE qes_reset_module
     MODULE PROCEDURE qes_reset_cp_cellNose
     MODULE PROCEDURE qes_reset_scalmags
     MODULE PROCEDURE qes_reset_d3mags
-    MODULE PROCEDURE qes_reset_pseudoPath
+    MODULE PROCEDURE qes_reset_vector
+    MODULE PROCEDURE qes_reset_integerVector
+    MODULE PROCEDURE qes_reset_matrix
     MODULE PROCEDURE qes_reset_integerMatrix
     MODULE PROCEDURE qes_reset_scalarQuantity
     MODULE PROCEDURE qes_reset_rism3d
@@ -487,7 +484,6 @@ MODULE qes_reset_module
     obj%lread  = .FALSE.
     !
     obj%mass_ispresent = .FALSE.
-    CALL qes_reset_pseudoPath(obj%pseudo_file)
     obj%starting_magnetization_ispresent = .FALSE.
     obj%spin_teta_ispresent = .FALSE.
     obj%spin_phi_ispresent = .FALSE.
@@ -638,8 +634,6 @@ MODULE qes_reset_module
     obj%x_gamma_extrapolation_ispresent = .FALSE.
     obj%ecutvcut_ispresent = .FALSE.
     obj%localization_threshold_ispresent = .FALSE.
-    obj%use_ace_ispresent = .FALSE.
-    obj%nbndproj_ispresent = .FALSE.
     !
   END SUBROUTINE qes_reset_hybrid
   !
@@ -690,16 +684,6 @@ MODULE qes_reset_module
       ENDIF
       obj%ndim_Hubbard_U = 0
       obj%Hubbard_U_ispresent = .FALSE.
-    ENDIF
-    IF (obj%Hubbard_Um_ispresent) THEN
-      IF (ALLOCATED(obj%Hubbard_Um)) THEN
-        DO i=1, SIZE(obj%Hubbard_Um)
-          CALL qes_reset_HubbardM(obj%Hubbard_Um(i))
-        ENDDO
-        DEALLOCATE(obj%Hubbard_Um)
-      ENDIF
-      obj%ndim_Hubbard_Um = 0
-      obj%Hubbard_Um_ispresent = .FALSE.
     ENDIF
     IF (obj%Hubbard_J0_ispresent) THEN
       IF (ALLOCATED(obj%Hubbard_J0)) THEN
@@ -770,16 +754,6 @@ MODULE qes_reset_module
       ENDIF
       obj%ndim_Hubbard_ns = 0
       obj%Hubbard_ns_ispresent = .FALSE.
-    ENDIF
-    IF (obj%Hub_m_order_ispresent) THEN
-      IF (ALLOCATED(obj%Hub_m_order)) THEN
-        DO i=1, SIZE(obj%Hub_m_order)
-          CALL qes_reset_orderUm(obj%Hub_m_order(i))
-        ENDDO
-        DEALLOCATE(obj%Hub_m_order)
-      ENDIF
-      obj%ndim_Hub_m_order = 0
-      obj%Hub_m_order_ispresent = .FALSE.
     ENDIF
     obj%U_projection_type_ispresent = .FALSE.
     IF (obj%Hubbard_back_ispresent) THEN
@@ -878,44 +852,6 @@ MODULE qes_reset_module
   END SUBROUTINE qes_reset_HubbardJ
   !
   !
-  SUBROUTINE qes_reset_vector(obj)
-    !
-    IMPLICIT NONE
-    TYPE(vector_type),INTENT(INOUT)    :: obj
-    !
-    obj%tagname = ""
-    obj%lwrite  = .FALSE.
-    obj%lread  = .FALSE.
-    !
-    IF (ALLOCATED(obj%vector)) THEN
-      DEALLOCATE(obj%vector)
-    ENDIF
-    obj%size = 0
-    !
-  END SUBROUTINE qes_reset_vector
-  !
-  !
-  SUBROUTINE qes_reset_HubbardM(obj)
-    !
-    IMPLICIT NONE
-    TYPE(HubbardM_type),INTENT(INOUT)    :: obj
-    !
-    obj%tagname = ""
-    obj%lwrite  = .FALSE.
-    obj%lread  = .FALSE.
-    !
-    IF (ALLOCATED(obj%HubbardM)) THEN
-      DEALLOCATE(obj%HubbardM)
-    ENDIF
-    obj%size = 0
-    obj%specie_ispresent = .FALSE.
-    obj%label_ispresent = .FALSE.
-    obj%spin_ispresent = .FALSE.
-    obj%jjj_ispresent = .FALSE.
-    !
-  END SUBROUTINE qes_reset_HubbardM
-  !
-  !
   SUBROUTINE qes_reset_ChannelOcc(obj)
     !
     IMPLICIT NONE
@@ -986,66 +922,6 @@ MODULE qes_reset_module
     obj%spin_ispresent = .FALSE.
     !
   END SUBROUTINE qes_reset_starting_ns
-  !
-  !
-  SUBROUTINE qes_reset_integerVector(obj)
-    !
-    IMPLICIT NONE
-    TYPE(integerVector_type),INTENT(INOUT)    :: obj
-    !
-    obj%tagname = ""
-    obj%lwrite  = .FALSE.
-    obj%lread  = .FALSE.
-    !
-    IF (ALLOCATED(obj%integerVector)) THEN
-      DEALLOCATE(obj%integerVector)
-    ENDIF
-    obj%size = 0
-    !
-  END SUBROUTINE qes_reset_integerVector
-  !
-  !
-  SUBROUTINE qes_reset_orderUm(obj)
-    !
-    IMPLICIT NONE
-    TYPE(orderUm_type),INTENT(INOUT)    :: obj
-    !
-    obj%tagname = ""
-    obj%lwrite  = .FALSE.
-    obj%lread  = .FALSE.
-    !
-    IF (ALLOCATED(obj%orderUm)) THEN
-      DEALLOCATE(obj%orderUm)
-    ENDIF
-    obj%size = 0
-    obj%specie_ispresent = .FALSE.
-    obj%label_ispresent = .FALSE.
-    obj%spin_ispresent = .FALSE.
-    obj%atomidx_ispresent = .FALSE.
-    !
-  END SUBROUTINE qes_reset_orderUm
-  !
-  !
-  SUBROUTINE qes_reset_matrix(obj)
-    !
-    IMPLICIT NONE
-    TYPE(matrix_type),INTENT(INOUT)    :: obj
-    !
-    obj%tagname = ""
-    obj%lwrite  = .FALSE.
-    obj%lread  = .FALSE.
-    !
-    IF (ALLOCATED(obj%matrix)) THEN
-      DEALLOCATE(obj%matrix)
-    ENDIF
-    IF (ALLOCATED(obj%dims)) THEN
-      DEALLOCATE(obj%dims)
-    ENDIF
-    obj%rank = 0
-    obj%order = 'F'
-    obj%order_ispresent = .FALSE.
-    !
-  END SUBROUTINE qes_reset_matrix
   !
   !
   SUBROUTINE qes_reset_Hubbard_ns(obj)
@@ -2396,21 +2272,60 @@ MODULE qes_reset_module
   END SUBROUTINE qes_reset_d3mags
   !
   !
-  SUBROUTINE qes_reset_pseudoPath(obj)
+  SUBROUTINE qes_reset_vector(obj)
     !
     IMPLICIT NONE
-    TYPE(pseudoPath_type),INTENT(INOUT)    :: obj
+    TYPE(vector_type),INTENT(INOUT)    :: obj
     !
     obj%tagname = ""
     obj%lwrite  = .FALSE.
     obj%lread  = .FALSE.
     !
-    obj%Zval_ispresent = .FALSE.
-    obj%mesh_ispresent = .FALSE.
-    obj%nbeta_ispresent = .FALSE.
-    obj%l_ispresent = .FALSE.
+    IF (ALLOCATED(obj%vector)) THEN
+      DEALLOCATE(obj%vector)
+    ENDIF
+    obj%size = 0
     !
-  END SUBROUTINE qes_reset_pseudoPath
+  END SUBROUTINE qes_reset_vector
+  !
+  !
+  SUBROUTINE qes_reset_integerVector(obj)
+    !
+    IMPLICIT NONE
+    TYPE(integerVector_type),INTENT(INOUT)    :: obj
+    !
+    obj%tagname = ""
+    obj%lwrite  = .FALSE.
+    obj%lread  = .FALSE.
+    !
+    IF (ALLOCATED(obj%integerVector)) THEN
+      DEALLOCATE(obj%integerVector)
+    ENDIF
+    obj%size = 0
+    !
+  END SUBROUTINE qes_reset_integerVector
+  !
+  !
+  SUBROUTINE qes_reset_matrix(obj)
+    !
+    IMPLICIT NONE
+    TYPE(matrix_type),INTENT(INOUT)    :: obj
+    !
+    obj%tagname = ""
+    obj%lwrite  = .FALSE.
+    obj%lread  = .FALSE.
+    !
+    IF (ALLOCATED(obj%matrix)) THEN
+      DEALLOCATE(obj%matrix)
+    ENDIF
+    IF (ALLOCATED(obj%dims)) THEN
+      DEALLOCATE(obj%dims)
+    ENDIF
+    obj%rank = 0
+    obj%order = 'F'
+    obj%order_ispresent = .FALSE.
+    !
+  END SUBROUTINE qes_reset_matrix
   !
   !
   SUBROUTINE qes_reset_integerMatrix(obj)

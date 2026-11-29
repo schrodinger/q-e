@@ -1,5 +1,5 @@
 
-! Copyright (C) 2001-2025 Quantum ESPRESSO group
+! Copyright (C) 2001-2012 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
@@ -19,6 +19,7 @@ SUBROUTINE clean_pw( lflag )
   !! phonon, vc-relax). Beware: the new calculation should not CALL any
   !! of the routines mentioned above.
   !
+  USE basis,                ONLY : swfcatom
   USE cellmd,               ONLY : lmovecell
   USE ions_base,            ONLY : deallocate_ions_base
   USE fixed_occ,            ONLY : f_inp
@@ -28,16 +29,16 @@ SUBROUTINE clean_pw( lflag )
   USE vlocal,               ONLY : strf, vloc
   USE wvfct,                ONLY : g2kin, et, wg, btype
   USE force_mod,            ONLY : force
-  USE scf,                  ONLY : rho, v, vltot, rho_core, rhog_core, tau_core, taug_core, &
+  USE scf,                  ONLY : rho, v, vltot, rho_core, rhog_core, &
                                    vrs, kedtau, destroy_scf_type, vnew
   USE symm_base,            ONLY : irt
   USE symme,                ONLY : sym_rho_deallocate
-  USE wavefunctions,        ONLY : deallocate_wfc, psic, psic_nc
+  USE wavefunctions,        ONLY : evc, psic, psic_nc
   USE uspp,                 ONLY : deallocate_uspp
   USE uspp_param,           ONLY : upf
   USE atwfc_mod,            ONLY : deallocate_tab_atwfc
   USE m_gth,                ONLY : deallocate_gth
-  USE ldaU,                 ONLY : deallocate_hubbard, order_um
+  USE ldaU,                 ONLY : deallocate_hubbard
   USE extfield,             ONLY : forcefield, forcegate
   USE fft_base,             ONLY : dfftp, dffts  
   USE fft_base,             ONLY : pstickdealloc
@@ -56,7 +57,7 @@ SUBROUTINE clean_pw( lflag )
   USE pseudo_types,         ONLY : deallocate_pseudo_upf
   USE bp,                   ONLY : deallocate_bp_efield
   USE exx,                  ONLY : deallocate_exx
-  USE Coul_cut_2D,          ONLY : deallocate_cutoff_2D
+  USE Coul_cut_2D,          ONLY : cutoff_2D, lr_Vloc 
   !
   USE control_flags,        ONLY : ts_vdw, mbd_vdw, use_gpu
   USE tsvdw_module,         ONLY : tsvdw_finalize
@@ -72,9 +73,8 @@ SUBROUTINE clean_pw( lflag )
   USE plugin_flags,         ONLY : use_environ
   USE environ_base_module,  ONLY : clean_environ
 #endif
-#if defined (__OSCDFT)
-   USE plugin_flags,     ONLY : use_oscdft
-   USE oscdft_base,      ONLY : oscdft_ctx
+#if defined (__CUDA)
+  USE cudafor
 #endif
   !
   IMPLICIT NONE
@@ -134,20 +134,10 @@ SUBROUTINE clean_pw( lflag )
   CALL destroy_scf_type( v    )
   CALL destroy_scf_type( vnew )
   !
-  IF ( ALLOCATED( order_um))     DEALLOCATE (order_um) 
   IF ( ALLOCATED( kedtau ) )     DEALLOCATE( kedtau )
   IF ( ALLOCATED( vltot  ) )     DEALLOCATE( vltot  )
-  IF ( ALLOCATED( rho_core  ) ) THEN
-     !$acc exit data delete(rho_core)
-     DEALLOCATE( rho_core  )
-  END IF
+  IF ( ALLOCATED( rho_core  ) )  DEALLOCATE( rho_core  )
   IF ( ALLOCATED( rhog_core ) )  DEALLOCATE( rhog_core )
-  IF ( ALLOCATED( tau_core  ) ) THEN
-     !$acc exit data delete(tau_core)
-     DEALLOCATE( tau_core  )
-  END IF
-  IF ( ALLOCATED( taug_core ) )  DEALLOCATE( taug_core )
-  !
   IF ( ALLOCATED( psic    ) )    DEALLOCATE( psic    )
   IF ( ALLOCATED( psic_nc ) )    DEALLOCATE( psic_nc )
   !$acc exit data delete(vrs)
@@ -156,8 +146,9 @@ SUBROUTINE clean_pw( lflag )
   ! ... arrays allocated in allocate_locpot.f90 ( and never deallocated )
   !
   IF ( ALLOCATED( vloc )      )  DEALLOCATE( vloc      )
+  IF ( ALLOCATED( cutoff_2D ) )  DEALLOCATE( cutoff_2D )
+  IF ( ALLOCATED( lr_Vloc )   )  DEALLOCATE( lr_Vloc   )
   IF ( ALLOCATED( strf )      )  DEALLOCATE( strf      )
-  CALL deallocate_cutoff_2D ()
   !
   CALL deallocate_tab_atwfc()
   CALL deallocate_uspp() 
@@ -177,7 +168,14 @@ SUBROUTINE clean_pw( lflag )
   !
   ! ... arrays allocated in allocate_wfc.f90 ( and never deallocated )
   !
-  CALL deallocate_wfc ( )
+  IF ( ALLOCATED( evc ) ) THEN
+#if defined(__CUDA)
+    !$acc exit data delete(evc)
+    IF(use_gpu) istat = cudaHostUnregister(C_LOC(evc(1,1)))
+#endif
+    DEALLOCATE( evc )
+  END IF
+  IF ( ALLOCATED( swfcatom ) )   DEALLOCATE( swfcatom )
   !
   ! ... fft structures allocated in data_structure.f90  
   !
@@ -194,7 +192,6 @@ SUBROUTINE clean_pw( lflag )
   !
   nr1 = dffts%nr1; nr2 = dffts%nr2; nr3 = dffts%nr3
   CALL fft_type_deallocate( dffts )
-  !
   dffts%nr1 = nr1; dffts%nr2 = nr2; dffts%nr3 = nr3
   !
   ! ... stick-owner matrix allocated in sticks_base
@@ -233,11 +230,6 @@ SUBROUTINE clean_pw( lflag )
 #endif 
 #if defined (__ENVIRON)
   IF (use_environ) CALL clean_environ('PW', lflag)
-#endif
-#if defined (__OSCDFT)
-     IF (use_oscdft .AND. (oscdft_ctx%inp%oscdft_type==2)) THEN
-        DEALLOCATE (oscdft_ctx%inp%occupation)
-     ENDIF
 #endif
   CALL   plugin_clean('PW', lflag) 
   !

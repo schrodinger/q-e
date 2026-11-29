@@ -1,6 +1,4 @@
   !
-  ! Copyright (C) 2023-2026 EPW-Collaboration
-  ! Copyright (C) 2023-2026 EPW-Collaboration
   ! Copyright (C) 2016-2023 EPW-Collaboration
   ! Copyright (C) 2010-2016 Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
   ! Copyright (C) 2007-2009 Jesse Noffsinger, Brad Malone, Feliciano Giustino
@@ -12,8 +10,8 @@
   !-----------------------------------------------------------------------
   PROGRAM epw
   !-----------------------------------------------------------------------
-  !! author: The EPW Collaboration
-  !! version: v6.1
+  !! author: Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
+  !! version: v5.9
   !! license: GNU
   !! summary: EPW main driver
   !!
@@ -23,17 +21,17 @@
   !! Initial release inside Quantum ESPRESSO made on the 1st of March 2016.
   !!
   USE kinds,            ONLY : DP
-  USE io_global,        ONLY : stdout, meta_ionode
+  USE io_global,        ONLY : stdout, ionode
   USE mp_world,         ONLY : mpime
-  USE mp_global,        ONLY : mp_startup, ionode_id, nimage
-  USE control_flags,    ONLY : gamma_only, use_gpu, iverbosity
+  USE mp_global,        ONLY : mp_startup, ionode_id
+  USE control_flags,    ONLY : gamma_only, use_gpu
   USE input,            ONLY : wannierize, nqc1, nqc2, nqc3
   USE global_version,   ONLY : version_number
   USE input,            ONLY : filukk, eliashberg, ep_coupling, epwread, epbread, &
-                               lcumulant, nbndsub, do_tdbe, interpolate
+                               lcumulant, nbndsub
   USE environment,      ONLY : environment_start
   USE global_var,       ONLY : elph
-  USE close,            ONLY : close_final, deallocate_epw, remove_out_files
+  USE close,            ONLY : close_final, deallocate_epw
   USE cumulant,         ONLY : spectral_cumulant
   USE wannierization,   ONLY : wann_run
   USE io,               ONLY : openfilepw, loadbm
@@ -41,13 +39,13 @@
   use supercond_driver, ONLY : eliashberg_eqs
   USE ep_constants,     ONLY : zero
   USE wannier,          ONLY : build_wannier
-  USE check_stop,       ONLY : check_stop_init
-  USE tdbe_driver,      ONLY : tdbe
   !
   IMPLICIT NONE
   !
   CHARACTER(LEN = 12) :: code = 'EPW'
   !! Name of the code
+  LOGICAL,EXTERNAL    :: check_gpu_support
+  !! Name of the program
   INTEGER :: nqc
   !! Number of qpoints on the uniform grid
   INTEGER :: ierr
@@ -85,23 +83,20 @@
   REAL(KIND = DP), ALLOCATABLE :: xqc(:, :)
   !! The qpoints in the uniform coarse q-point grid.
   !
-  version_number = '6.1'
+  version_number = '5.9'
   !
   CALL init_clocks(.TRUE.)
   !
   CALL start_clock('EPW')
   !
   gamma_only = .FALSE.
-#if defined(__CUDA) || defined(__ONEMKL)
-  use_gpu = .TRUE.
-#else
-  use_gpu = .FALSE.
-#endif
+  use_gpu = check_gpu_support()
+  IF(use_gpu) Call errore('EPW', 'EPW with GPU NYI', 1)
   !
   CALL mp_startup(start_images = .TRUE.)
   !
   ! Display the logo
-  IF (meta_ionode) THEN
+  IF (mpime == ionode_id) THEN
     WRITE(stdout, '(a)') "                                                                                      "
     WRITE(stdout, '(a)') "                                       ``:oss/                                        "
     WRITE(stdout, '(a)') "                           `.+s+.     .+ys--yh+     `./ss+.                           "
@@ -136,19 +131,9 @@
   !
   CALL environment_start(code)
   !
-  ! Do not move remove_out_files: this must be placed right after environment_start
-  !
-  IF (iverbosity /= -1) THEN
-    CALL remove_out_files()
-  ENDIF
-  !
   ! Read in the input file
   !
   CALL readin()
-  !
-  ! Add max_seconds to smoothly stop set by user
-  !
-  CALL check_stop_init()
   !
   IF (epwread .AND. .NOT. epbread) THEN
     WRITE(stdout,'(a)') "                      "
@@ -189,7 +174,7 @@
     ! the calculated wavefunctions
     ! Currently, matices from setphases_wrap are identity matrices.
     ! Thus, for the moment, calling of setphases_wrap is removed.
-    ! CALL setphases_wrap()
+!    CALL setphases_wrap()
     !
     IF (wannierize) THEN
       !
@@ -229,14 +214,12 @@
       IF (ierr /= 0) CALL errore('epw', 'Error deallocating w_centers', 1)
       !
       ! Interpolate quantities from real-space Wannier to fine Bloch k/q grids and add long-range.
-      IF (interpolate) THEN
-        CALL use_wannier(dims, dims2, nrr_k, irvec_k, ndegen_k, wslen_k, nrr_q, irvec_q, ndegen_q, &
-                         wslen_q, nrr_g, irvec_g, ndegen_g, wslen_g)
-        !
-        CALL ephr_deallocate(irvec_k, irvec_q, irvec_g, ndegen_k, ndegen_q, ndegen_g, &
-                             wslen_k, wslen_q, wslen_g)
-        !
-      ENDIF
+      CALL use_wannier(dims, dims2, nrr_k, irvec_k, ndegen_k, wslen_k, nrr_q, irvec_q, ndegen_q, &
+                       wslen_q, nrr_g, irvec_g, ndegen_g, wslen_g)
+      !
+      CALL ephr_deallocate(irvec_k, irvec_q, irvec_g, ndegen_k, ndegen_q, ndegen_g, &
+                           wslen_k, wslen_q, wslen_g)
+      !
     ENDIF
     !
     ! Cleanup of the variables
@@ -248,18 +231,12 @@
     !
   ENDIF
   !
-  IF (lcumulant .AND. meta_ionode) THEN
+  IF (lcumulant .AND. ionode) THEN
     CALL spectral_cumulant()
   ENDIF
   !
   IF (eliashberg) THEN
     CALL eliashberg_eqs()
-  ENDIF
-  !
-  ! ymPan: start TDBE simulation
-  IF (do_tdbe) THEN
-    CALL tdbe()
-    CALL deallocate_epw()
   ENDIF
   !
   ! Print statistics and exit gracefully

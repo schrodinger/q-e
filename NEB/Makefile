@@ -1,9 +1,7 @@
 # Makefile for NEB
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs
-include ../install/tldeps
+default: all
 
 all:
 	if test -d src ; then \

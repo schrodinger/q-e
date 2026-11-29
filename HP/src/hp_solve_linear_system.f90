@@ -1,5 +1,5 @@
 !
-! Copyright (C) 2001-2025 Quantum ESPRESSO group
+! Copyright (C) 2001-2023 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
@@ -22,7 +22,7 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   USE wavefunctions,        ONLY : evc
   USE klist,                ONLY : lgauss, ltetra, nelec, ngk
   USE gvecs,                ONLY : doublegrid
-  USE scf,                  ONLY : rho, v, vrs
+  USE scf,                  ONLY : rho
   USE fft_base,             ONLY : dfftp, dffts
   USE lsda_mod,             ONLY : lsda, current_spin, isk
   USE wvfct,                ONLY : nbnd, npwx
@@ -45,10 +45,10 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   USE fft_helper_subroutines
   USE fft_interfaces,       ONLY : fft_interpolate
   USE lr_symm_base,         ONLY : irotmq, minus_q, nsymq, rtau
-  USE ldaU_lr,              ONLY : dnsscf, vh_u_save, vh_uv_save
+  USE ldaU_lr,              ONLY : dnsscf
   USE ldaU_hp,              ONLY : thresh_init, dns0, trace_dns_tot_old, &
                                    conv_thr_chi_best, iter_best, niter_max, nmix, &
-                                   alpha_mix, code, lrdvwfc, iudvwfc, no_metq0
+                                   alpha_mix, code, lrdvwfc, iudvwfc
   USE apply_dpot_mod,       ONLY : apply_dpot_allocate, apply_dpot_deallocate
   USE efermi_shift,         ONLY : ef_shift, def
   USE response_kernels,     ONLY : sternheimer_kernel
@@ -56,11 +56,6 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   USE lsda_mod,             ONLY : nspin
   USE lr_nc_mag,            ONLY : lr_apply_time_reversal, deeq_nc_save, int3_nc_save
   USE lr_symm_base,         ONLY : lr_npert, upert, upert_mq
-  USE ldaU,                 ONLY : lda_plus_u_kind, v_nsg
-  USE dfpt_type,            ONLY : dfpt_ldos_type, allocate_dfpt_ldos, &
-                                   deallocate_dfpt_ldos
-  USE localdos_mod,         ONLY : localdos_new
-  USE ener,                 ONLY : ef
   !
   IMPLICIT NONE
   !
@@ -73,7 +68,10 @@ SUBROUTINE hp_solve_linear_system (na, iq)
               averlt, & ! average number of iterations
               dr2       ! self-consistency error
   !
-  TYPE(dfpt_ldos_type) :: ldos_data
+  REAL(DP) :: dos_ef
+  !! density of states at the Fermi level
+  !
+  REAL(DP), ALLOCATABLE :: becsum1(:,:,:)
   ! 
   COMPLEX(DP), ALLOCATABLE, TARGET :: dvscfin(:,:)
   ! change of the scf potential (input)
@@ -87,6 +85,8 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   ! change of rho / scf potential (output)
   !
   COMPLEX(DP), ALLOCATABLE :: &
+     ldos (:,:),              & ! local density of states at Ef
+     ldoss (:,:),             & ! as above, without augmentation charges
      dbecsum (:,:,:,:),       & ! the derivative of becsum
      dbecsum_nc(:,:,:,:,:,:), &
      dbecsum_aux (:,:,:,:),   &
@@ -127,7 +127,7 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   !
   ! Allocate arrays for the SCF density/potential
   !
-  ALLOCATE (drhoscf (dffts%nnr, nspin_mag))
+  ALLOCATE (drhoscf (dfftp%nnr, nspin_mag)) 
   ALLOCATE (drhoscfh(dfftp%nnr, nspin_mag))
   ALLOCATE (dvscfin (dfftp%nnr, nspin_mag))
   ALLOCATE (dvscfout(dfftp%nnr, nspin_mag))
@@ -199,18 +199,12 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   !
   lmetq0 = (lgauss .OR. ltetra) .AND. lgamma
   !
-  ! If the user specified in the input that no_metq0=.true. this means
-  ! we want to force remove the metallic term at q=0 (e.g. for magnetic insulators
-  ! when the smearing is used). We remove the last term in Eq. (22) 
-  ! in PRB 103, 045141 (2021) (and also for the response charge density), 
-  ! otherwise this term can diverge for magnetic insulators
-  ! due to a division by DOS(E_Fermi) which can be vanishing.
-  !
-  IF (no_metq0) lmetq0 = .FALSE.
-  !
   IF (lmetq0) THEN
-     CALL allocate_dfpt_ldos(ldos_data)
-     CALL localdos_new(ldos_data, ef)
+     ALLOCATE (ldos (dfftp%nnr, nspin_mag))
+     ALLOCATE (ldoss(dffts%nnr, nspin_mag))
+     ALLOCATE (becsum1 ( (nhm * (nhm + 1))/2, nat, nspin_mag))
+     CALL localdos (ldos, ldoss, becsum1, dos_ef)
+     IF (.NOT.okpaw) DEALLOCATE (becsum1)
   ENDIF
   !
   ! Compute dV_bare * psi and write to buffer iubar
@@ -260,16 +254,6 @@ SUBROUTINE hp_solve_linear_system (na, iq)
      !
      DO isolv = 1, nsolv
         !
-        !  change the sign of the magnetic field if required
-        !
-        IF (isolv == 2) THEN
-           IF (lda_plus_u_kind == 0) THEN
-              v%ns_nc (:,:,:,:) = vh_u_save(:,:,:,:,2)
-           ELSEIF (lda_plus_u_kind == 2) THEN
-              v_nsg(:,:,:,:,:) = vh_uv_save(:,:,:,:,:,2)
-           ENDIF
-        ENDIF
-        !
         ! set threshold for iterative solution of the linear system
         !
         IF ( iter == 1 ) THEN
@@ -292,16 +276,6 @@ SUBROUTINE hp_solve_linear_system (na, iq)
         !
         IF ((.NOT. all_conv) .AND. (iter == 1)) THEN
            WRITE(stdout, '(6x, "sternheimer_kernel not converged. Try to increase thresh_init.")')
-        ENDIF
-        !
-        !  reset the original magnetic field if it was changed
-        !
-        IF (isolv == 2) THEN
-           IF (lda_plus_u_kind == 0) THEN
-               v%ns_nc (:,:,:,:) = vh_u_save(:,:,:,:,1)
-           ELSEIF(lda_plus_u_kind == 2) THEN
-               v_nsg (:,:,:,:,:) = vh_uv_save(:,:,:,:,:,1)
-           ENDIF
         ENDIF
         !
      ENDDO ! isolv
@@ -345,7 +319,7 @@ SUBROUTINE hp_solve_linear_system (na, iq)
      !
      ! USPP: Compute the total response charge density (standard term + US term)
      !
-     IF (okvan) CALL lr_addusddens (1, dbecsum, drhoscfh)
+     IF (okvan) CALL lr_addusddens (drhoscfh, dbecsum)
      !
      call mp_sum ( drhoscf, inter_pool_comm )
      CALL mp_sum ( drhoscfh, inter_pool_comm ) 
@@ -364,10 +338,9 @@ SUBROUTINE hp_solve_linear_system (na, iq)
      IF (lmetq0) THEN
         ! 
         IF (okpaw) THEN
-           CALL ef_shift(1, ldos_data%dos_ef, ldos_data%ldos, drhoscfh, &
-                dbecsum=dbecsum, becsum1=ldos_data%becsum_dos)
+           CALL ef_shift(1, dos_ef, ldos, drhoscfh, dbecsum=dbecsum, becsum1=becsum1)
         ELSE
-           CALL ef_shift(1, ldos_data%dos_ef, ldos_data%ldos, drhoscfh)
+           CALL ef_shift(1, dos_ef, ldos, drhoscfh)
         ENDIF
         !
         ! Check that def is not too large (it is in Ry). 
@@ -378,7 +351,7 @@ SUBROUTINE hp_solve_linear_system (na, iq)
            IF (noncolin) THEN
               IF (ABS(DBLE(def(1))) > 5.0d0) THEN
                  WRITE( stdout, '(/6x,"WARNING: The Fermi energy shift too big!")')
-                 WRITE( stdout, '(6x, "   DOS(E_Fermi) = ",1x,2e12.4)') ldos_data%dos_ef
+                 WRITE( stdout, '(6x, "   DOS(E_Fermi) = ",1x,2e12.4)') dos_ef
                  WRITE( stdout, '(6x, "   Fermi_shift  = ",1x,2e12.4)') DBLE(def(1))
                  CALL hp_stop_smoothly (.FALSE.)
               ENDIF
@@ -386,7 +359,7 @@ SUBROUTINE hp_solve_linear_system (na, iq)
               WRITE( stdout, '(/6x,"WARNING: The Fermi energy shift is zero or too big!")')
               WRITE( stdout, '(6x, "This may happen in two cases:")')
               WRITE( stdout, '(6x, "1. The DOS at the Fermi level is too small:")')
-              WRITE( stdout, '(6x, "   DOS(E_Fermi) = ",1x,2e12.4)') ldos_data%dos_ef
+              WRITE( stdout, '(6x, "   DOS(E_Fermi) = ",1x,2e12.4)') dos_ef
               WRITE( stdout, '(6x, "   This means that most likely the system has a gap,")')
               WRITE( stdout, '(6x, "   and hence it should NOT be treated as a metal")')
               WRITE( stdout, '(6x, "   (otherwise numerical instabilities will appear).")')
@@ -548,7 +521,9 @@ SUBROUTINE hp_solve_linear_system (na, iq)
   !
   !$acc exit data delete(dvscfins)
   IF (doublegrid)       DEALLOCATE (dvscfins)
-  IF (lmetq0) CALL deallocate_dfpt_ldos(ldos_data)
+  IF (ALLOCATED(ldoss)) DEALLOCATE (ldoss)
+  IF (ALLOCATED(ldos))  DEALLOCATE (ldos)
+  IF (ALLOCATED(becsum1))  DEALLOCATE (becsum1)
   IF (okvan) DEALLOCATE (int3)
   IF (okpaw) THEN
      DEALLOCATE (int3_paw)

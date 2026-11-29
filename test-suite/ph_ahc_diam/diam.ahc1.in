@@ -2,7 +2,6 @@
 &inputph
   prefix   = 'diam'
   outdir   = '.'
-  reduce_io = .true.
   fildyn   = 'diam.ahc1.dyn'
   fildvscf = 'dvscf'
   tr2_ph   =  1.0d-15

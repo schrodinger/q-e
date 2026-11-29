@@ -13,7 +13,7 @@ SUBROUTINE stress( sigma )
   !
   USE io_global,        ONLY : stdout
   USE kinds,            ONLY : DP
-  USE cell_base,        ONLY : omega, alat, at, bg, pbc
+  USE cell_base,        ONLY : omega, alat, at, bg
   USE ions_base,        ONLY : nat, ntyp => nsp, ityp, tau, zv, atm
   USE constants,        ONLY : ry_kbar
   USE ener,             ONLY : etxc, vtxc
@@ -21,7 +21,6 @@ SUBROUTINE stress( sigma )
   USE fft_base,         ONLY : dfftp
   USE ldaU,             ONLY : lda_plus_u, Hubbard_projectors
   USE lsda_mod,         ONLY : nspin
-  USE noncollin_module, ONLY : domag
   USE scf,              ONLY : rho, rho_core, rhog_core
   USE control_flags,    ONLY : iverbosity, gamma_only, llondon, ldftd3, lxdm, &
                                ts_vdw, mbd_vdw
@@ -101,8 +100,13 @@ SUBROUTINE stress( sigma )
   !
   ! ... XC contribution: add gradient corrections (non diagonal)
   !
-  CALL stres_gradcorr( rho, rho_core, rhog_core, nspin, domag, &
-                       dfftp, g, alat, omega, sigmaxc )
+  IF (.NOT.xclib_dft_is('meta')) THEN
+    CALL stres_gradcorr( rho%of_r, rho%of_g, rho_core, rhog_core, &
+                         nspin, dfftp, g, alat, omega, sigmaxc )
+  ELSE
+    CALL stres_gradcorr( rho%of_r, rho%of_g, rho_core, rhog_core, &
+                         nspin, dfftp, g, alat, omega, sigmaxc, rho%kin_r )
+  ENDIF
   !
   ! ... meta-GGA contribution
   !
@@ -133,11 +137,12 @@ SUBROUTINE stress( sigma )
     force_d3( : , : ) = 0.0_DP
     ! taupbc are atomic positions in alat units, centered around r=0
     ALLOCATE ( taupbc(3,nat) )
-    DO l = 1, nat
-       taupbc(:,l) = pbc( tau(:,l)*alat )
-       atnum(l) = get_atomic_number(atm(ityp(l)))
-    END DO
-    CALL dftd3_pbc_gdisp( dftd3, taupbc, atnum, alat*at, &
+    taupbc(:,:) = tau(:,:)
+    CALL cryst_to_cart( nat, taupbc, bg, -1 ) 
+    taupbc(:,:) = taupbc(:,:) - NINT(taupbc(:,:))
+    CALL cryst_to_cart( nat, taupbc, at,  1 ) 
+    atnum(:) = get_atomic_number(atm(ityp(:)))
+    CALL dftd3_pbc_gdisp( dftd3, alat*taupbc, atnum, alat*at, &
                          force_d3, sigmad23 )
     sigmad23 = 2.d0*sigmad23
     DEALLOCATE( taupbc )
@@ -165,13 +170,9 @@ SUBROUTINE stress( sigma )
   !
   sigmael(:,:)=0.d0
   sigmaion(:,:)=0.d0
-  !
-  ! ... The following calls compute macroscopic electric-field 
-  ! ... contributions, disabled for reasons explained here at the end:
-  ! ... https://gitlab.com/QEF/q-e/-/work_items/856
-  !
-  !  call stress_bp_efield (sigmael )
-  !  call stress_ion_efield (sigmaion )
+  !the following is for calculating the improper stress tensor
+!  call stress_bp_efield (sigmael )
+!  call stress_ion_efield (sigmaion )
   !
   ! ... vdW dispersion contribution: xdm
   !

@@ -1,17 +1,15 @@
 # Makefile for HP
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs lrmods
-include ../install/tldeps
+default: all
 
 all: hp
 
-hp: hplibs
+hp:
 	( cd src ; $(MAKE) all || exit 1 )
 
-hplibs:
-	( cd src ; $(MAKE) hplibs || exit 1 )
+hp-lib:
+	( cd src ; $(MAKE) libs-hp || exit 1 )
 
 clean: hp_clean
 

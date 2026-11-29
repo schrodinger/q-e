@@ -2,7 +2,6 @@
 &inputph
   prefix   = 'diam'
   outdir   = '.'
-  reduce_io = .true.
   fildyn   = 'diam.ahc2.dyn'
   tr2_ph   =  1.0d-15
   ldisp    = .true.
@@ -17,6 +16,6 @@
   electron_phonon = 'ahc'
   ahc_nbnd = 4
   ahc_dir = 'ahc_dir.2/'
-  skip_upper = .true.
+  skip_upperfan = .true.
  /
 

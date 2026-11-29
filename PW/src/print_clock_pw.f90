@@ -30,7 +30,7 @@ SUBROUTINE print_clock_pw()
 #endif
 #if defined (__OSCDFT)
    USE plugin_flags,        ONLY : use_oscdft
-   USE oscdft_base,         ONLY : print_oscdft_clocks, oscdft_ctx
+   USE oscdft_base,         ONLY : print_oscdft_clocks
 #endif
    !
    IMPLICIT NONE
@@ -110,6 +110,9 @@ SUBROUTINE print_clock_pw()
    ELSE  IF (isolve == 1) THEN
       CALL print_clock( 'rcgdiagg' )   ; CALL print_clock( 'ccgdiagg' )
       CALL print_clock( 'wfcrot' )
+   ELSE  IF (isolve == 2) THEN
+      CALL print_clock( 'ppcg_gamma' ) ; CALL print_clock( 'ppcg_k' )
+      CALL print_clock( 'wfcrot' )
    ELSE  IF (isolve == 3) THEN
       CALL print_clock( 'paro_gamma' ) ; CALL print_clock( 'paro_k' )
    ELSE IF ( isolve == 4 ) THEN
@@ -157,6 +160,16 @@ SUBROUTINE print_clock_pw()
       END IF
    ELSE IF ( isolve == 1 ) THEN
       WRITE( stdout, '(/5x,"Called by *cgdiagg:")' )
+   ELSE IF ( isolve == 2 ) THEN
+      WRITE( stdout, '(/5x,"Called by ppcg_*:")' )
+      IF ( iverbosity > 0 )  THEN
+         CALL print_clock( 'ppcg:zgemm' ) ; CALL print_clock( 'ppcg:dgemm' )
+         CALL print_clock( 'ppcg:hpsi' )
+         CALL print_clock( 'ppcg:cholQR' )
+         CALL print_clock( 'ppcg:RR' )
+         CALL print_clock( 'ppcg:ZTRSM' ) ; CALL print_clock( 'ppcg:DTRSM' )
+         CALL print_clock( 'ppcg:lock' )
+      END IF
    ELSE IF ( isolve == 3 ) THEN
       WRITE( stdout, '(/5x,"Called by paro_*:")' )
       IF ( iverbosity > 0 )  THEN
@@ -193,20 +206,6 @@ SUBROUTINE print_clock_pw()
       END IF
    ELSE IF ( isolve == 4 ) THEN
       WRITE( stdout, '(/5x,"Called by *rmmdiagg:")' )
-   ELSEIF ( isolve == 5 ) THEN
-      WRITE( stdout, '(/5x,"Called by direct diagonalization:")' )
-      CALL print_clock( 'diag_direct' )
-      CALL print_clock( 'direct_kin' )
-      CALL print_clock( 'direct_vloc' )
-      CALL print_clock( 'direct_vnl' )
-      CALL print_clock( 'direct_diag' )
-      CALL print_clock( 'direct_distrib' )
-      CALL print_clock( 'cdiagh' )
-      CALL print_clock( 'cdiagh-1' )
-      CALL print_clock( 'cdiagh-2' )
-      CALL print_clock( 'cdiagh-3' )
-      CALL print_clock( 'direct_check' )
-      CALL print_clock( 'direct_collect' )
    END IF
    !
    CALL print_clock( 'h_psi' )
@@ -351,7 +350,7 @@ SUBROUTINE print_clock_pw()
    IF (use_environ) CALL print_environ_clocks()
 #endif
 #if defined (__OSCDFT)
-   IF (use_oscdft .AND. (oscdft_ctx%inp%oscdft_type==1)) CALL print_oscdft_clocks(oscdft_ctx)
+   IF (use_oscdft) CALL print_oscdft_clocks()
 #endif
    !
    RETURN

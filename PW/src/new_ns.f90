@@ -1,57 +1,11 @@
 !
-! Copyright (C) 2001-2025 Quantum ESPRESSO group
+! Copyright (C) 2001-2022 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
 ! or http://www.gnu.org/copyleft/gpl.txt .
 !
 !
-!-----------------------------------------------------------------------
-SUBROUTINE new_ns_hubbard ( noncolin, rho )
-!-----------------------------------------------------------------------
-  !! Wrapper for all DFT+U+V+J+... cases
-  !
-  USE ions_base, ONLY : ntyp => nsp
-  USE ldaU,      ONLY : lda_plus_u_kind, is_hubbard_back
-  USE scf,       ONLY : scf_type
-  !
-  IMPLICIT NONE
-  TYPE(scf_type), INTENT(INOUT) :: rho
-  LOGICAL, INTENT(in) :: noncolin
-  INTEGER :: nt
-  !
-  IF (lda_plus_u_kind==0) THEN
-     !
-     IF (noncolin) THEN
-        CALL new_ns_nc(rho%ns_nc)
-     ELSE
-        CALL new_ns(rho%ns)
-     ENDIF
-     !
-     DO nt = 1, ntyp
-        IF (is_hubbard_back(nt)) CALL new_nsb( rho%nsb )
-     ENDDO
-     !
-  ELSEIF (lda_plus_u_kind==1) THEN
-     !
-     IF (noncolin) THEN
-        CALL new_ns_nc( rho%ns_nc )
-     ELSE
-        CALL new_ns( rho%ns )
-     ENDIF
-     !
-  ELSEIF (lda_plus_u_kind==2) THEN
-     !
-     IF (noncolin) THEN
-        CALL new_nsg_nc( rho%nsg )
-     ELSE
-        CALL new_nsg( rho%nsg )
-     ENDIF
-     !
-  ENDIF
-  !
-END SUBROUTINE new_ns_hubbard
-
 !-----------------------------------------------------------------------
 SUBROUTINE new_ns( ns )
   !-----------------------------------------------------------------------
@@ -84,10 +38,6 @@ SUBROUTINE new_ns( ns )
   USE becmod,               ONLY : bec_type, calbec, &
                                    allocate_bec_type, deallocate_bec_type
   USE noncollin_module,     ONLY : colin_mag
-#if defined (__OSCDFT)
-  USE plugin_flags,         ONLY : use_oscdft
-  USE oscdft_base,          ONLY : oscdft_ctx
-#endif  
   !
   IMPLICIT NONE
   !
@@ -184,17 +134,6 @@ SUBROUTINE new_ns( ns )
         ENDDO
      ENDDO
   ENDDO
-  !
-#if defined (__OSCDFT)
-  IF (use_oscdft .AND. (oscdft_ctx%inp%oscdft_type==2) .AND. &
-                  .NOT.oscdft_ctx%inp%constraint_diag) THEN
-     IF (.NOT.oscdft_ctx%conv) THEN
-        ns(:,:,:,:) = nr(:,:,:,:)
-        DEALLOCATE(nr)
-        RETURN
-     ENDIF
-  ENDIF
-#endif
   !
   ! symmetrize the quantities nr -> ns
   !
@@ -610,3 +549,4 @@ loopisym:     DO isym = 1, nsym
   RETURN
   !
 END SUBROUTINE new_ns_nc
+

@@ -1,5 +1,4 @@
   !
-  ! Copyright (C) 2023-2026 EPW-Collaboration
   ! Copyright (C) 2016-2023 EPW-Collaboration
   ! Copyright (C) 2010-2016 Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
   ! Copyright (C) 2007-2009 Jesse Noffsinger, Brad Malone, Feliciano Giustino
@@ -24,51 +23,47 @@
   !-----------------------------------------------------------------------
   !
   USE kinds,         ONLY : DP
-  USE mp_global,     ONLY : my_pool_id, world_comm, npool, inter_pool_comm, nproc_pool, me_pool
-  USE mp_images,     ONLY : my_image_id, nimage, inter_image_comm
+  USE mp_global,     ONLY : my_pool_id, world_comm, npool
+  USE mp_images,     ONLY : my_image_id, nimage
   USE mp_world,      ONLY : mpime
   USE mp_bands,      ONLY : intra_bgrp_comm
-  USE mp,            ONLY : mp_barrier, mp_bcast, mp_sum
+  USE mp,            ONLY : mp_bcast
   USE io_global,     ONLY : stdout, meta_ionode, meta_ionode_id, ionode_id,     &
                             ionode
   USE qrad_mod,      ONLY : init_tab_qrad, deallocate_tab_qrad
   USE gvect,         ONLY : gcutm
   USE cellmd,        ONLY : cell_factor
   USE io_files,      ONLY : prefix, tmp_dir, diropn
-  USE wavefunctions, ONLY : evc, deallocate_wfc
+  USE wavefunctions, ONLY : evc
   USE wvfct,         ONLY : npwx
   USE eqv,           ONLY : vlocq, dmuxc
   USE ions_base,     ONLY : nat, tau, ityp, amass
   USE control_flags, ONLY : iverbosity
   USE io_var,        ONLY : iuepb, iuqpeig, crystal, iunpattern, iuquad, iuxqc, &
                             iuqmap
-  USE pwcom,         ONLY : nbnd, nelec
+  USE pwcom,         ONLY : nks, nbnd, nkstot, nelec
   USE cell_base,     ONLY : at, bg, alat, omega, tpiba
   USE symm_base,     ONLY : irt, s, nsym, ft, sname, invs, s_axis_to_cart,      &
                             sr, nrot, set_sym_bl, find_sym, inverse_s, t_rev,   &
-                            time_reversal, d1, d2 ,d3
+                            time_reversal
   USE phcom,         ONLY : evq
   USE qpoint,        ONLY : igkq, xq, eigqts
-  USE modes,         ONLY : nmodes, u, npert, nirr, npertx, t, tmq
+  USE modes,         ONLY : nmodes, u, npert, nirr
   USE lr_symm_base,  ONLY : minus_q, rtau, gi, gimq, irotmq, nsymq, invsymq
   USE input,         ONLY : epbread, epbwrite, epwread, lifc,                   &
                             nbndsub, iswitch, kmaps, eig_read, dvscf_dir,       &
                             nkc1, nkc2, nkc3, nqc1, nqc2, nqc3,                 &
-                            fixsym, epw_noinv, system_2d, compute_dmat, lwfpt,  &
-                            exciton, lsda             
-                            ! ZD: last line for ex-plrn
+                            fixsym, epw_noinv, system_2d, compute_dmat, lwfpt
   USE global_var,    ONLY : epmatq, dynq, et_ks, xkq, ifc, veff,&
                             zstar, epsi, cu, cuq, lwin, lwinq, nbndep, ibndkept,&
-                            ngxx, exband, wscache, area, ngxxf, shift,          &
-                            gmap, qrpl, Qmat, L, do_cutoff_2D_epw, alph, nbndskip,&
-                            wf_temp, wf, nk_loc, nkpts, ldfptu                                       
-                            ! ZD: last line for ex-plrn
+                            ngxx, exband, wscache, area, ngxxf, shift,  &
+                            gmap, qrpl, Qmat, L, do_cutoff_2D_epw, alph, nbndskip
   USE input,         ONLY : et_loc, et_all, xk_all
   USE ep_constants,  ONLY : ryd2ev, zero, two, czero, eps6, eps8
-  USE fft_base,      ONLY : dffts
+  USE fft_base,      ONLY : dfftp
   USE control_ph,    ONLY : u_from_file
   USE stop,          ONLY : stop_epw
-  USE parallelism,   ONLY : fkbounds, image_division
+  USE parallelism,   ONLY : fkbounds
   USE uspp,          ONLY : okvan
   USE lrus,          ONLY : becp1
   USE becmod,        ONLY : deallocate_bec_type
@@ -76,7 +71,7 @@
   USE kfold,         ONLY : createkmap_pw2, createkmap
   USE low_lvl,       ONLY : set_ndnmbr, eqvect_strict, copy_sym_epw, fix_sym
   USE ph_restart,    ONLY : read_disp_pattern_only
-  USE io,            ONLY : read_ifc_epw, readgmap, dynmat_asr, loadumat, readdnsbare
+  USE io,            ONLY : read_ifc_epw, readgmap, dynmat_asr, loadumat
   USE parallelism,   ONLY : poolgather
   USE symmetry,      ONLY : rotate_epmat, rotate_eigenm, star_q2, gmap_sym, &
                             setup_rotate_wavefunction, write_qmap,          &
@@ -84,16 +79,6 @@
   USE pw2wan,        ONLY : compute_pmn_para
   USE ep_coarse,     ONLY : ep_coarse_compute, dvscf_read
   USE noncollin_module, ONLY : m_loc, npol, noncolin, lspinorb, nspin_mag
-  USE ldaU,          ONLY : lda_plus_u, Hubbard_lmax, lda_plus_u_kind
-  USE ldaU_ph,       ONLY : dnsbare
-  USE dvqhub,        ONLY : set_irr_sym_new2, sym_dns_wrapper2
-  USE scf,           ONLY : rho
-  USE exphonon,      ONLY : calc_G_epmat_subbnd, find_iq, prepare_ex_ph_g, release_ex_ph_g
-  USE klist,         ONLY : degauss, ngauss
-  ! ZD: the last line for ex-ph calculations
-#if defined(__MPI)
-    USE parallel_include, ONLY : MPI_IN_PLACE, MPI_SUM, MPI_DOUBLE_COMPLEX
-#endif
 #if defined(__NAG)
   USE f90_unix_io,   ONLY : flush
 #endif
@@ -198,33 +183,13 @@
   !! Atom index
   INTEGER :: idir
   !! Cartesian direction
-  INTEGER :: totq
-  !! Number of q in the image
-  INTEGER :: iqc
-  !! q-grid counter
-  INTEGER :: control
-  !! A controller for various function logic
   !INTEGER :: iunpun
   !! Unit of the file
   INTEGER, ALLOCATABLE :: gmapsym(:, :)
   !! Correspondence G -> S(G)
-  INTEGER, ALLOCATABLE :: selec_qc(:)
-  !! Correspondence G -> S(G)
-  INTEGER, ALLOCATABLE :: image_array(:)
-  !! Correspondence G -> S(G)
-  INTEGER :: size_image
-  !! Size of image 
-  INTEGER :: size_image_arr(nimage)
-  !! size of the image array in all images
-  INTEGER, ALLOCATABLE :: nq_irr(:)  
-  !! q points in each star
-  INTEGER :: nqc_image
-  !! q counted in each image
-  INTEGER :: counter
-  !! auxilliary counter
   REAL(KIND = DP) :: sxq(3, 48)
   !! List of vectors in the star of q
-  REAL(KIND = DP) :: et_tmp(nbnd, nkpts)
+  REAL(KIND = DP) :: et_tmp(nbnd, nkstot)
   !! Temporary array containing the eigenvalues (KS or GW) when read from files
   REAL(KIND = DP) :: xq0(3)
   !! Current coarse q-point coords.
@@ -252,45 +217,19 @@
   !! The qpoints in the irr wedge
   REAL(KIND = DP), ALLOCATABLE :: wqlist(:)
   !! The corresponding weigths
-  INTEGER :: imode
-  !! Mode index
-#if defined(__MPI)
-  INTEGER :: epmat_block_dtype
-  !! MPI block datatype for parallel reading epmatwp
-#endif
-
   COMPLEX(KIND = DP) :: cz1(nmodes, nmodes)
   !! The eigenvectors for the first q in the star
   COMPLEX(KIND = DP) :: cz2(nmodes, nmodes)
   !! The rotated eigenvectors, for the current q in the star
   COMPLEX(KIND = DP), ALLOCATABLE :: eigv(:, :)
   !! $e^{ iGv}$ for 1...nsym (v the fractional translation)
-  COMPLEX(KIND = DP), ALLOCATABLE :: dvscfins(:, :, :)
-  !! Change of the scf potential on the smooth FFT grid
+  COMPLEX(KIND = DP), ALLOCATABLE :: dvscfin(:, :, :)
+  !! Change of the scf potential
   COMPLEX(KIND = DP), ALLOCATABLE :: el_ph_mat(:, :, :, :)
   !! ep matrix element for this q-point
-  INTEGER :: iq_order
-  !! The index of current q in the order of the klist in nscf calculations
-  REAL(KIND = DP) :: xq0_cryst(3)
-  !! The current coords of iq in the crystal coordinate
-  COMPLEX(KIND = DP) :: cz2_out(nmodes, nmodes)
-  !! The rotated eigenvectors. 
-  !! ZD: This will be set to equal cz2 before rotate_epmat
-  !! to avoid possible mess-up from multiply mass factors
-  !! Current coarse q-point coords in crystal coordinate.
   !
   CALL start_clock('elphon_wrap')
   !
-  !
-#if defined(__HDF5)
-  WRITE(stdout, '(5x, a)') 'HDF5 is used in the current build. &
-                            Exciton-phonon coupling calculations are enabled.'
-#else
-  exciton = .FALSE.
-  WRITE(stdout, '(5x, a)') 'HDF5 is NOT used in the current build. &
-                            Exciton-phonon coupling calculations are disabled.'
-#endif
-
   alph = 1.0
   !
   ! S. Tiwari: Initializing the Ewald parameter whose units are (2pi/alat)^{2}
@@ -309,23 +248,6 @@
     wqlist(:) = zero
     CALL kpoint_grid(nsym, time_reversal, .FALSE., s, t_rev, bg, nqc1 * nqc2 * nqc3, &
                      0, 0, 0, nqc1, nqc2, nqc3, nqc_irr, xqc, wqlist)
-
-    !
-    ! S. Tiwari: Added in v6.1 for image para since this is the place where we
-    ! determine the nqc_irr
-    !
-    IF (nimage > nqc_irr) THEN
-      WRITE(stdout, '(/5x,"+============================================================+")')
-      WRITE(stdout, '( 5x,"|                         WARNING                            |")')
-      WRITE(stdout, '( 5x,"+============================================================+")')
-      WRITE(stdout, '( 5x,"| Image parallelization over irreducible q-points is enabled |")')
-      WRITE(stdout, '( 5x,"| with ni greater than the number of irreducible q-points.   |")')
-      WRITE(stdout, '( 5x,"| This may lead to inefficient resource usage and, in some   |")')
-      WRITE(stdout, '( 5x,"| cases, to code stalling.                                   |")')
-      WRITE(stdout, '( 5x,"| Recommended number of images (ni): ",i6,"                  |")') nqc_irr
-      WRITE(stdout, '( 5x,"+============================================================+")')
-    ENDIF
-    !
     ALLOCATE(xqc_irr(3, nqc_irr), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating xqc_irr', 1)
     xqc_irr(:, :) = zero
@@ -348,26 +270,25 @@
 
     ENDIF
     !
-    IF (nkpts /= nkc1 * nkc2 * nkc3) CALL errore('ep_coarse_unfolding', 'nscf run inconsistent with epw input', 1)
+    IF (nkstot /= nkc1 * nkc2 * nkc3) CALL errore('ep_coarse_unfolding', 'nscf run inconsistent with epw input', 1)
     !
   ENDIF
   !
   ! Read in external electronic eigenvalues. e.g. GW
   !
   IF (.NOT. epwread) THEN
-    ALLOCATE(et_ks(nbnd, nk_loc), STAT = ierr)
+    ALLOCATE(et_ks(nbnd, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating et_ks', 1)
     et_ks(:, :) = zero
     IF (eig_read) THEN
       IF (meta_ionode) THEN
         WRITE(stdout, '(5x, a, i5, a, i5, a)') "Reading external electronic eigenvalues (", &
-              nbnd, ",", nkpts,")"
+              nbnd, ",", nkstot,")"
         tempfile = TRIM(prefix) // '.eig'
-        IF (TRIM(lsda) == 'down') tempfile = TRIM(prefix) // '.down.eig'
         OPEN(iuqpeig, FILE = tempfile, FORM = 'formatted', ACTION = 'read', IOSTAT = ios)
         IF (ios /= 0) CALL errore('ep_coarse_unfolding', 'error opening' // tempfile, 1)
         READ(iuqpeig, '(a)') line
-        DO ik = 1, nkpts
+        DO ik = 1, nkstot
           ! We do not save the k-point for the moment ==> should be read and
           ! tested against the current one
           READ(iuqpeig, '(a)') line
@@ -379,7 +300,7 @@
       ENDIF
       CALL mp_bcast(et_tmp, meta_ionode_id, world_comm)
       !
-      CALL fkbounds(nkpts, ik_start, ik_stop)
+      CALL fkbounds(nkstot, ik_start, ik_stop)
       et_ks(:, :)  = et_loc(:, :)
       et_loc(:, :) = et_tmp(:, ik_start:ik_stop)
     ENDIF
@@ -394,13 +315,13 @@
   !
   IF (eig_read .AND. .NOT. epwread) THEN
     et_all(:, :) = zero
-    CALL poolgather(nbnd, nkpts, nk_loc, et_loc(1:nbnd, 1:nk_loc), et_all)
+    CALL poolgather(nbnd, nkstot, nks, et_loc(1:nbnd, 1:nks), et_all)
   ENDIF
   !
   IF (.NOT. epbread .AND. .NOT. epwread) THEN
     IF (.NOT. kmaps) THEN
       CALL start_clock('kmaps')
-      CALL createkmap_pw2()
+      CALL createkmap_pw2
       CALL stop_clock('kmaps')
       CALL print_clock('kmaps')
     ELSE
@@ -413,7 +334,7 @@
       !
       ! gmap gets allocated inside readgmap
       !
-      CALL readgmap(nkpts)
+      CALL readgmap(nkstot)
       !
     ENDIF
     !
@@ -432,12 +353,10 @@
   IF (epwread) THEN
     !
     ! We need some crystal info
-    IF (my_pool_id == ionode_id) THEN
+    IF (mpime == ionode_id) THEN
       !
-      filename = 'crystal.fmt'
-      IF (TRIM(lsda) == 'down') filename = 'crystal.down.fmt'
-      OPEN(UNIT = crystal, FILE = TRIM(filename), STATUS = 'old', IOSTAT = ios)
-      IF (ios /= 0) CALL errore('ep_coarse_unfolding', 'error opening '// TRIM(filename), crystal)
+      OPEN(UNIT = crystal, FILE = 'crystal.fmt', STATUS = 'old', IOSTAT = ios)
+      IF (ios /= 0) CALL errore('ep_coarse_unfolding', 'error opening crystal.fmt', crystal)
       READ(crystal, *) nat
       READ(crystal, *) nmodes
       READ(crystal, *) nelec, nbndskip
@@ -456,37 +375,30 @@
       READ(crystal, *) do_cutoff_2D_epw
       READ(crystal, *) w_centers
       READ(crystal, *) L
-      READ(crystal, *) degauss
-      READ(crystal, *) ngauss
-      READ(crystal, *) lda_plus_u
       !
     ENDIF ! mpime == ionode_id
-    CALL mp_bcast(nat      , ionode_id, inter_pool_comm)
-    IF (my_pool_id /= ionode_id) ALLOCATE(ityp(nat))
-    CALL mp_bcast(nmodes   , ionode_id, inter_pool_comm)
-    CALL mp_bcast(nelec    , ionode_id, inter_pool_comm)
-    CALL mp_bcast(nbndskip , ionode_id, inter_pool_comm)
-    CALL mp_bcast(at       , ionode_id, inter_pool_comm)
-    CALL mp_bcast(bg       , ionode_id, inter_pool_comm)
-    CALL mp_bcast(omega    , ionode_id, inter_pool_comm)
-    CALL mp_bcast(alat     , ionode_id, inter_pool_comm)
-    IF (my_pool_id /= ionode_id) ALLOCATE(tau(3, nat))
-    CALL mp_bcast(tau      , ionode_id, inter_pool_comm)
-    CALL mp_bcast(amass    , ionode_id, inter_pool_comm)
-    CALL mp_bcast(ityp     , ionode_id, inter_pool_comm)
-    CALL mp_bcast(noncolin , ionode_id, inter_pool_comm)
-    CALL mp_bcast(do_cutoff_2D_epw , ionode_id,inter_pool_comm)
-    CALL mp_bcast(w_centers, ionode_id, inter_pool_comm)
-    CALL mp_bcast(L        , ionode_id, inter_pool_comm)
-    CALL mp_bcast(degauss  , ionode_id, inter_pool_comm)
-    CALL mp_bcast(ngauss   , ionode_id, inter_pool_comm)
-    CALL mp_bcast(lda_plus_u   , ionode_id, inter_pool_comm)
-    IF (my_pool_id == ionode_id) THEN
+    CALL mp_bcast(nat      , ionode_id, world_comm)
+    IF (mpime /= ionode_id) ALLOCATE(ityp(nat))
+    CALL mp_bcast(nmodes   , ionode_id, world_comm)
+    CALL mp_bcast(nelec    , ionode_id, world_comm)
+    CALL mp_bcast(nbndskip , ionode_id, world_comm)
+    CALL mp_bcast(at       , ionode_id, world_comm)
+    CALL mp_bcast(bg       , ionode_id, world_comm)
+    CALL mp_bcast(omega    , ionode_id, world_comm)
+    CALL mp_bcast(alat     , ionode_id, world_comm)
+    IF (mpime /= ionode_id) ALLOCATE(tau(3, nat))
+    CALL mp_bcast(tau      , ionode_id, world_comm)
+    CALL mp_bcast(amass    , ionode_id, world_comm)
+    CALL mp_bcast(ityp     , ionode_id, world_comm)
+    CALL mp_bcast(noncolin , ionode_id, world_comm)
+    CALL mp_bcast(do_cutoff_2D_epw , ionode_id, world_comm)
+    CALL mp_bcast(w_centers, ionode_id, world_comm)
+    CALL mp_bcast(L        , ionode_id, world_comm)
+    IF (mpime == ionode_id) THEN
       CLOSE(crystal)
     ENDIF
   ENDIF ! epwread
   !
-  IF (lda_plus_u) ldfptu = .TRUE.
   IF (system_2d /= 'no') THEN
     area = omega * bg(3, 3) / alat
     WRITE(stdout, '(5x, a, F14.8, a)') 'Area is', area, ' [Bohr^2]'
@@ -496,7 +408,7 @@
   IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating Qmat', 1)
   Qmat(:, :, :, :) = zero
   IF (qrpl) THEN
-    IF (my_pool_id == ionode_id) THEN
+    IF (mpime == ionode_id) THEN
       OPEN(UNIT = iuquad, FILE = 'quadrupole.fmt', STATUS = 'old', IOSTAT = ios)
       READ(iuquad, *) dummy
       DO i = 1, 3 * nat
@@ -513,7 +425,7 @@
       ENDDO
       CLOSE(iuquad)
     ENDIF ! mpime == ionode_id
-    CALL mp_bcast(Qmat, ionode_id, inter_pool_comm)
+    CALL mp_bcast(Qmat, ionode_id, world_comm)
     WRITE(stdout, '(a)') '     '
     WRITE(stdout, '(a)') '     ------------------------------------ '
     WRITE(stdout, '(a)') '     Quadrupole tensor is correctly read: '
@@ -560,19 +472,19 @@
     !
     ALLOCATE(dynq(nmodes, nmodes, nqc1 * nqc2 * nqc3), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating dynq', 1)
-    ALLOCATE(epmatq(nbndep, nbndep, nk_loc, nmodes, nqc1 * nqc2 * nqc3), STAT = ierr)
+    ALLOCATE(epmatq(nbndep, nbndep, nks, nmodes, nqc1 * nqc2 * nqc3), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating epmatq', 1)
     ALLOCATE(epsi(3, 3), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating epsi', 1)
     ALLOCATE(zstar(3, 3, nat), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating zstar', 1)
-    ALLOCATE(cu(nbndep, nbndsub, nk_loc), STAT = ierr)
+    ALLOCATE(cu(nbndep, nbndsub, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating cu', 1)
-    ALLOCATE(cuq(nbndep, nbndsub, nk_loc), STAT = ierr)
+    ALLOCATE(cuq(nbndep, nbndsub, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating cuq', 1)
-    ALLOCATE(lwin(nbndep, nk_loc), STAT = ierr)
+    ALLOCATE(lwin(nbndep, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating lwin', 1)
-    ALLOCATE(lwinq(nbndep, nk_loc), STAT = ierr)
+    ALLOCATE(lwinq(nbndep, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating lwinq', 1)
     ALLOCATE(exband(nbnd), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating exband', 1)
@@ -609,23 +521,14 @@
     !
     ALLOCATE(evq(npwx * npol, nbnd), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating evq', 1)
-    ALLOCATE(xkq(3, nkpts), STAT = ierr)
+    ALLOCATE(xkq(3, nkstot), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating xkq', 1)
-    ALLOCATE(shift(nkpts), STAT = ierr)
+    ALLOCATE(shift(nkstot), STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating shift', 1)
     IF (lifc) THEN
       ALLOCATE(wscache(-2 * nqc3:2 * nqc3, -2 * nqc2:2 * nqc2, -2 * nqc1:2 * nqc1, nat, nat), STAT = ierr)
       IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating wscache', 1)
       wscache(:, :, :, :, :) = zero
-    ENDIF
-    !
-    IF (lda_plus_u) THEN
-      !
-      ALLOCATE(dnsbare(2 * Hubbard_lmax + 1, 2 * Hubbard_lmax + 1, nspin_mag, nat, 3, nat), STAT = ierr)
-      IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating dnsbare', 1)
-      !
-      dnsbare = czero
-      !
     ENDIF
     evq(:, :) = zero
     xkq(:, :) = zero
@@ -645,17 +548,12 @@
     !
     CALL gmap_sym(nsym, s, ft, gmapsym, eigv)
     !
-    ! ZD: initialize arrays for ex-ph matrix
-    IF (exciton) THEN
-      CALL prepare_ex_ph_g()
-    ENDIF
-    !
     ! Setup for compute_dmat
     !
     IF (compute_dmat) THEN
       !
       ! Check k mesh have symmetry. If not, raise error.
-      kmesh_symmetry = check_q_points_sym(nkpts, xk_all, at, bg, nsym, &
+      kmesh_symmetry = check_q_points_sym(nkstot, xk_all, at, bg, nsym, &
                                           s, invs, nkc1, nkc2, nkc3)
       !
       IF (.NOT. kmesh_symmetry) THEN
@@ -666,7 +564,7 @@
       ! Load lwin from ukk file
       !
       xq(:) = zero
-      CALL loadumat(nbndep, nbndsub, nk_loc, nkpts, xq, cu, cuq, lwin, lwinq, exband, w_centers)
+      CALL loadumat(nbndep, nbndsub, nks, nkstot, xq, cu, cuq, lwin, lwinq, exband, w_centers)
       !
       ! Group et_all into degenerate groups
       !
@@ -676,68 +574,11 @@
       !
       CALL calc_rotation_gauge(nsym, s, invs, gmapsym, eigv, lwin)
       !
-      filename = TRIM(prefix) // '.qmap'
-      IF (TRIM(lsda) == 'down') filename = TRIM(prefix) // '.down.qmap'
-      IF (meta_ionode) OPEN(iuqmap, FILE = TRIM(filename), FORM = 'formatted')
+      IF (meta_ionode) OPEN(iuqmap, FILE = TRIM(prefix) // '.qmap', FORM = 'formatted')
       !
     ENDIF
     !
-    ALLOCATE(selec_qc(nqc_irr),STAT = ierr)
-    IF (ierr /= 0) CALL errore('ep_coarse_unfolding', ' Problem with selec_qc', 1)
-    ALLOCATE(nq_irr(nqc_irr),STAT = ierr)
-    IF (ierr /= 0) CALL errore('ep_coarse_unfolding', ' Problem with selec_qc', 1)
-    !
-    nq_irr(:) = 0
-    !
-    DO iqc = 1, nqc_irr
-      selec_qc(iqc) = iqc        
-    ENDDO
-    ! 
-    CALL image_division(nqc_irr, selec_qc, image_array, size_image_arr, size_image)
-    !
-    ! S.Tiwari: We now build the image arrays (Here we are counting the number of q-points in each star)
-    !
-    totq = size_image
-    !
-    nq_irr(1) = 1
-    iqc = 1
-    !
-    !
-    DO iq_irr = 1, nqc_irr-1
-      xq = xqc_irr(:, iq_irr)
-      !
-      ! Count q-points in star without modifying symmetry state (gmap_sym needs original state)
-      sym_smallq(:) = 0
-      CALL star_q2(xq, at, bg, nsym, s, invs, t_rev, nq, sxq, isq, imq, .FALSE., sym_smallq)
-      ! When imq == 0, -q is not in the star, so -q points are added separately (doubling the count)
-      IF (imq == 0) THEN
-        iqc = iqc + 2 * nq
-      ELSE
-        iqc = iqc + nq
-      ENDIF
-      nq_irr(iq_irr+1) = iqc
-    ENDDO
-    !
-    sxq(:, :) = zero
-    nqc_image = 0
-    !  
-    DO i = 1, 48
-      indsym(i) = i
-    ENDDO
-    !
-    eigv = czero
-    !
-    control = 2
-    IF (nimage > 1) control = 1
-    !
-    CALL gmap_sym(nsym, s, ft, gmapsym, eigv)
-    !
-    ! S. Tiwari: We now initiate the irreducible phonon (q) loop
-    ! 
-    DO iqc = 1, totq
-      iq_irr = image_array(iqc)
-      iq_first = nq_irr(iq_irr)
-      !
+    DO iq_irr = 1, nqc_irr
       u_from_file = .TRUE.
       !
       !  read the displacement patterns
@@ -751,11 +592,6 @@
                    'cannot open file for reading or writing', 1)
          CALL read_disp_pattern_only(iunpattern, filename, iq_irr, ierr)
          IF (ierr /= 0) CALL errore('ep_coarse_unfolding', ' Problem with modes file', 1)
-         npertx = MAXVAL(npert)
-         ALLOCATE(t(npertx, npertx, 48, 3 * nat), STAT = ierr)
-         IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating t', 1)
-         ALLOCATE(tmq(npertx, npertx, 3 * nat), STAT = ierr)
-         IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating tmq', 1)
       ENDIF
       !
       WRITE(stdout, '(//5x, a)') REPEAT('=', 67)
@@ -788,22 +624,10 @@
       ! Finally this does some of the above again and also computes rtau...
       CALL sgam_lr(at, bg, nsym, s, irt, tau, rtau, nat)
       !
-      CALL set_irr_sym_new2 (t, tmq, npertx)
-      !
-      IF (lda_plus_u) THEN
-        !
-        ! Initialize d1, d2, d3 to rotate the spherical harmonics
-        CALL d_matrix (d1, d2, d3)
-        ! dnsbare doesn't depend on the linear response to the perturbation
-        CALL readdnsbare(dnsbare(:, :, :, :, :, :), iq_irr, nqc_irr, Hubbard_lmax)
-        ! symmetrization of dnsbare
-        CALL sym_dns_wrapper2 (indsym, 2 * Hubbard_lmax + 1, dnsbare) ! dnsbare_all_modes 
-      ENDIF
       ! ######################### star of q #########################
       !
       sym_smallq(:) = 0
       CALL star_q2(xq, at, bg, nsym, s, invs, t_rev, nq, sxq, isq, imq, .TRUE., sym_smallq)
-      !  
       IF (fixsym) THEN
         IF (epw_noinv) imq = 1 ! Any non-zero integer is ok.
       ENDIF
@@ -819,26 +643,9 @@
         sym(isym) = .TRUE.
       ENDDO
       !
-      ! ZD: allocate array for temporary store of phonon frequencies
-      IF(exciton) THEN 
-        ALLOCATE(wf_temp(nmodes,nq),STAT=ierr)
-        IF(ierr /=0) call errore('elphon_shuffle_wrap', 'Error allocating wf_temp', 1) 
-      ENDIF     
-      !
       CALL sgam_lr(at, bg, nsym, s, irt, tau, rtau, nat)
       !
-      CALL dynmat_asr(iq_irr, nqc_irr, nq, iq_first, sxq, imq, isq, invs, s, irt, rtau, sumr, control)
-      !
-      ! ZD: broadcast sumr to all image to ensure ASR
-      IF(iqc == 1 .AND. nimage > 0) THEN
-        CALL mp_sum(sumr, world_comm)
-        CALL mp_sum(epsi, world_comm)
-        CALL mp_sum(zstar, world_comm)      
-        ! ZD: we need to repeat again to apply the sumr on all images 
-        control = 2
-        CALL dynmat_asr(iq_irr, nqc_irr, nq, iq_first, sxq, imq, isq, invs, s, irt, rtau, sumr, control)
-      !
-      ENDIF
+      CALL dynmat_asr(iq_irr, nqc_irr, nq, iq_first, sxq, imq, isq, invs, s, irt, rtau, sumr)
       !
       ! now dynq is the cartesian dyn mat (not divided by the masses)
       !
@@ -846,7 +653,6 @@
       !
       !  loop over the q points of the star
       !
-      nqc = nq_irr(iq_irr) - 1
       DO iq = 1, nq
         ! SP: First the vlocq needs to be initialized properly with the first
         !     q in the star
@@ -858,19 +664,10 @@
         !
         ! and populate the uniform grid
         nqc = nqc + 1
-        nqc_image = nqc_image + 1
         xqc(:, nqc) = xq
         !
         IF (iq == 1) WRITE(stdout, *)
         WRITE(stdout, 5) nqc, xq
-        ! ZD: determine the nscf-iq index of the current (iq_irr, iq) pair
-        IF(exciton) THEN
-          xq0_cryst = xq
-          CALL cryst_to_cart(1, xq0_cryst, at, -1)
-          CALL find_iq(xq0_cryst, nqc1, nqc2, nqc3, iq_order)
-          ! WRITE(stdout, '(5x, a, I5, 3F10.5)') 'Current q in cryst. coord.: ', iq_order, xq0_cryst
-          wf(:,iq_order)=wf_temp(:,iq)
-        ENDIF
         !
         ! Prepare the kmap for the refolding
         !
@@ -976,7 +773,6 @@
         saq = xq
         CALL cryst_to_cart(1, aq,  at, -1)
         CALL cryst_to_cart(1, saq, at, -1)
-        isym1 = -1
         DO jsym = 1, nsq
           ism1 = invs(sym_sgq(jsym))
           raq = zero
@@ -1002,7 +798,7 @@
         !
         IF (compute_dmat) CALL write_qmap(nqc, iq_irr, iq_first, isym, isym1, s, ft, timerev)
         !
-        CALL loadumat(nbndep, nbndsub, nk_loc, nkpts, xq, cu, cuq, lwin, lwinq, exband, w_centers)
+        CALL loadumat(nbndep, nbndsub, nks, nkstot, xq, cu, cuq, lwin, lwinq, exband, w_centers)
         !
         !   calculate the sandwiches
         !
@@ -1014,23 +810,22 @@
         !
         timerev = .FALSE.
         imode0 = 0
-        ALLOCATE(el_ph_mat(nbndep, nbndep, nk_loc, 3 * nat), STAT = ierr)
+        ALLOCATE(el_ph_mat(nbndep, nbndep, nks, 3 * nat), STAT = ierr)
         IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating el_ph_mat', 1)
         el_ph_mat(:, :, :, :) = czero
         DO irr = 1, nirr
           npe = npert(irr)
-          ALLOCATE(dvscfins(dffts%nnr, nspin_mag, npe), STAT = ierr)
-          IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating dvscfins', 1)
+          ALLOCATE(dvscfin(dfftp%nnr, nspin_mag, npe), STAT = ierr)
+          IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating dvscfin', 1)
           !
           ! Read the dvscf from file and add the Ewald part.
-          CALL dvscf_read(imode0, iq_irr, nqc_irr, npe, xq0, dvscfins, timerev)
+          CALL dvscf_read(imode0, iq_irr, nqc_irr, npe, xq0, dvscfin, timerev)
           ! Reconstruct the EPC on the full BZ from the IBZ read from file.
-          CALL ep_coarse_compute(irr, npe, imode0, dvscfins, gmapsym(:, isym1), eigv(:, isym1), &
+          CALL ep_coarse_compute(irr, npe, imode0, dvscfin, gmapsym(:, isym1), eigv(:, isym1), &
                                  isym, xq0, nqc, el_ph_mat, epmatq, timerev)
           !
-          !
-          DEALLOCATE(dvscfins, STAT = ierr)
-          IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating dvscfins', 1)
+          DEALLOCATE(dvscfin, STAT = ierr)
+          IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating dvscfin', 1)
           imode0 = imode0 + npe
         ENDDO ! irr
         DEALLOCATE(el_ph_mat, STAT = ierr)
@@ -1041,9 +836,6 @@
         !
         CALL rotate_eigenm(iq_first, nqc, isym, s, invs, irt, rtau, xq, cz1, cz2, timerev)
         !
-        ! ZD: Store cz2 for ex-ph calculation when nedded
-        cz2_out(:,:) = cz2(:,:)
-        !
         CALL rotate_epmat(cz1, cz2, xq, nqc, lwin, lwinq, exband, timerev)
         !DBSP
         !write(*,*)'epmatq(:,:,2,:,nqc)',SUM(epmatq(:,:,2,:,nqc))
@@ -1052,14 +844,8 @@
         !print*,'dynq ', SUM(dynq(:,:,nqc))
         !print*,'et ', et_loc(:,2)
         !END
-        ! ZD: Calculate the ex-ph matrix
-        IF (exciton) THEN
-          CALL calc_G_epmat_subbnd(iq_order, cz2_out, nqc)
-        ENDIF
-        ! 
         ! SP: Now we treat separately the case imq == 0
         IF (imq == 0) THEN
-          !
           timerev = .TRUE.
           !
           ! SP: First the vlocq need to be initialized propertly with the first
@@ -1072,19 +858,7 @@
           !
           ! and populate the uniform grid
           nqc = nqc + 1
-          !
-          nqc_image = nqc_image + 1
-          !
           xqc(:,nqc) = xq
-          !
-          ! ZD: Determine the nscf-iq index of the current (iq_irr, iq) pair
-          IF(exciton) THEN
-            xq0_cryst = xq
-            CALL cryst_to_cart(1, xq0_cryst, at, -1)
-            CALL find_iq(xq0_cryst, nqc1, nqc2, nqc3, iq_order)
-            ! WRITE(stdout, '(5x, a, I5, 3F10.5)') 'Current q in cryst. coord.: ', iq_order, xq0_cryst
-            wf(:,iq_order)=wf_temp(:,iq)
-          ENDIF
           !
           IF (iq == 1) WRITE(stdout, *)
           WRITE(stdout,5) nqc, xq
@@ -1097,27 +871,27 @@
           !
           CALL createkmap(xq)
           !
-          CALL loadumat(nbndep, nbndsub, nk_loc, nkpts, xq, cu, cuq, lwin, lwinq, exband, w_centers)
+          CALL loadumat(nbndep, nbndsub, nks, nkstot, xq, cu, cuq, lwin, lwinq, exband, w_centers)
           !
           xq0 = -xq0
           !
           imode0 = 0
-          ALLOCATE(el_ph_mat(nbndep, nbndep, nk_loc, 3 * nat), STAT = ierr)
+          ALLOCATE(el_ph_mat(nbndep, nbndep, nks, 3 * nat), STAT = ierr)
           IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating el_ph_mat', 1)
           el_ph_mat(:, :, :, :) = czero
           DO irr = 1, nirr
             npe = npert(irr)
-            ALLOCATE(dvscfins(dffts%nnr, nspin_mag, npe), STAT = ierr)
-            IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating dvscfins', 1)
+            ALLOCATE(dvscfin(dfftp%nnr, nspin_mag, npe), STAT = ierr)
+            IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating dvscfin', 1)
             !
             ! Read the dvscf from file and add the Ewald part.
-            CALL dvscf_read(imode0, iq_irr, nqc_irr, npe, xq0, dvscfins, timerev)
+            CALL dvscf_read(imode0, iq_irr, nqc_irr, npe, xq0, dvscfin, timerev)
             ! Reconstruct the EPC on the full BZ from the IBZ read from file.
-            CALL ep_coarse_compute(irr, npe, imode0, dvscfins, gmapsym(:, isym1), eigv(:, isym1), &
+            CALL ep_coarse_compute(irr, npe, imode0, dvscfin, gmapsym(:, isym1), eigv(:, isym1), &
                                    isym, xq0, nqc, el_ph_mat, epmatq, timerev)
             !
-            DEALLOCATE(dvscfins, STAT = ierr)
-            IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating dvscfins', 1)
+            DEALLOCATE(dvscfin, STAT = ierr)
+            IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating dvscfin', 1)
             imode0 = imode0 + npe
           ENDDO ! irr
           DEALLOCATE(el_ph_mat, STAT = ierr)
@@ -1128,62 +902,17 @@
           !
           CALL rotate_eigenm(iq_first, nqc, isym, s, invs, irt, rtau, xq, cz1, cz2, timerev)
           !
-          ! ZD: Store cz2 for ex-ph calculation when nedded
-          cz2_out(:,:) = cz2(:,:)
-          !
           CALL rotate_epmat(cz1, cz2, xq, nqc, lwin, lwinq, exband, timerev)
           !
-          ! ZD: Calculate the ex-ph matrix
-          IF (exciton) THEN
-            CALL calc_G_epmat_subbnd(iq_order, cz2_out, nqc)
-          ENDIF
-          ! 
           xq0 = -xq0
         ENDIF ! end imq == 0
         !
       ENDDO
-      ! ZD: Deallocate the temporary array for phonon frequencies
-      IF(exciton) THEN 
-        DEALLOCATE(wf_temp,STAT=ierr)
-        IF(ierr /=0) call errore('elphon_shuffle_wrap', 'Error deallocating wf_temp', 1)   
-      ENDIF  
       !
-      DEALLOCATE(t, STAT = ierr)
-      IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating t', 1)
-      DEALLOCATE(tmq, STAT =ierr)
-      IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating tmq', 1)
+      iq_first = iq_first + nq
+      if (imq == 0) iq_first = iq_first + nq
       !
     ENDDO ! irr-q loop
-    !
-    CALL mp_sum(dynq, inter_image_comm)
-    CALL mp_sum(nqc_image, inter_image_comm)
-    CALL mp_sum(xqc, inter_image_comm)
-    !
-    nqc = nqc_image
-    !
-    ! TODO: epmatq can overflow here if the grid is too big. Need to implement a better strategy.
-    DO iq = 1, nqc
-      DO imode = 1, nmodes
-        CALL mp_sum(epmatq(:, :, :, imode, iq), inter_image_comm)
-      ENDDO
-    ENDDO
-    !
-    IF (iverbosity > 20) THEN
-      DO nqc_image = 1,nqc 
-          WRITE(stdout,'(a,I10,3E22.14)') 'g for q=',nqc_image, epmatq(1,1,1,1,nqc_image), & 
-                ABS(epmatq(1,1,1,1,nqc_image))
-      ENDDO  
-      !
-      DO nqc_image = 1,nqc 
-          WRITE(stdout,'(a,I10,2E22.14)') 'dyn for q=',nqc_image,dynq(1,1,nqc_image)
-      ENDDO
-    ENDIF
-    !
-    !
-    ! ZD: Deallocate all the arrays related to ex-ph coupling
-    IF (exciton) THEN 
-      CALL release_ex_ph_g()
-    ENDIF
     !
     IF (nqc /= nqc1 * nqc2 * nqc3) CALL errore('ep_coarse_unfolding', 'nqc /= nq1*nq2*nq3', nqc)
     !
@@ -1199,10 +928,8 @@
       DEALLOCATE(wscache, STAT = ierr)
       IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating wscache', 1)
     ENDIF
-    !
-    ! Deallocation of evc has to be done this way for GPU compatibility
-    CALL deallocate_wfc()
-    !
+    DEALLOCATE(evc, STAT = ierr)
+    IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating evc', 1)
     DEALLOCATE(evq, STAT = ierr)
     IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating evq', 1)
     DEALLOCATE(xkq, STAT = ierr)
@@ -1243,7 +970,7 @@
         ENDIF
       ENDIF
     ENDIF
-    DO ik = 1, nk_loc
+    DO ik = 1, nks
       DO ipol = 1, 3
         CALL deallocate_bec_type(alphap(ipol, ik))
       ENDDO
@@ -1268,10 +995,8 @@
       ! (coarse mesh) from/to .epb files (one for each pool)
       !
       tempfile = TRIM(tmp_dir) // TRIM(prefix) // '.epb'
-      IF (TRIM(lsda)=='down') tempfile = TRIM(tmp_dir) //TRIM(prefix) // '.down.epb'
       CALL set_ndnmbr(0, my_pool_id + 1, 1, npool, filelab)
       tempfile = TRIM(tmp_dir) // TRIM(prefix) // '.epb' // filelab
-      IF (TRIM(lsda)=='down') tempfile = TRIM(tmp_dir) //TRIM(prefix) // '.down.epb' // filelab
       !
       IF (epbread) THEN
         INQUIRE(FILE = tempfile, EXIST = exst)
@@ -1294,14 +1019,12 @@
   ENDIF
   !
   ! In case of image parallelization we want to stop after writing the .epb file
-  ! S. Tiwari: Since the image parallelization is enabled, we allow the check to
-  ! fail
-  !  IF (nimage > 1) THEN
-  !    WRITE(stdout, '(/5x, "Image parallelization. The code will stop now. "/)')
-  !    WRITE(stdout, '(/5x, "You need to restart a calculation by reading the .epb "/)')
-  !    WRITE(stdout, '(/5x, "                       with pool parallelization only. "/)')
-  !    CALL stop_epw()
-  !  ENDIF
+  IF (nimage > 1) THEN
+    WRITE(stdout, '(/5x, "Image parallelization. The code will stop now. "/)')
+    WRITE(stdout, '(/5x, "You need to restart a calculation by reading the .epb "/)')
+    WRITE(stdout, '(/5x, "                       with pool parallelization only. "/)')
+    CALL stop_epw()
+  ENDIF
   !
   IF (.NOT. epbread .AND. epwread) THEN
     ! CV: need dummy nqc, xqc for the ephwann_shuffle call
@@ -1343,12 +1066,6 @@
   !
   DEALLOCATE(ibndkept, STAT = ierr)
   IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error allocating ibndkept', 1)
-  IF (lda_plus_u) THEN
-    IF (.NOT. epbread .AND. .NOT. epwread) THEN
-      DEALLOCATE(dnsbare, STAT = ierr)
-      IF (ierr /= 0) CALL errore('ep_coarse_unfolding', 'Error deallocating dnsbare', 1)
-    ENDIF
-  ENDIF
   !
   CALL stop_clock('elphon_wrap')
   !DBSP

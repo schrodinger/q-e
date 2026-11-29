@@ -1,5 +1,5 @@
 !
-! Copyright (C) 2003-2025 Quantum ESPRESSO group
+! Copyright (C) 2003-2024 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
@@ -7,4 +7,4 @@
 !
 ! global version number
 !
-CHARACTER (LEN=10) :: version_number = '7.6_2026-4'
+CHARACTER (LEN=12) :: version_number = '7.4.1_2027-1'

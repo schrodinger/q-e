@@ -2,23 +2,20 @@
 
 include	../../make.inc
 
-VPATH = @srcdir@
-
 # location of needed modules and included files (if any)
 MODFLAGS= $(BASEMOD_FLAGS) 
 
 FOBJS = \
 berryion.o \
 bforceion.o \
+cell_nose.o \
 cg.o \
 cg_sub.o \
 chargedensity.o \
 cp_autopilot.o \
-cp_control.o \
 cp_emass.o \
 cp_interfaces.o \
 cp_restart_new.o \
-cp_wavefunctions.o \
 cplib.o \
 cpr_mod.o \
 cpr.o \
@@ -48,6 +45,7 @@ init.o \
 init_run.o \
 inner_loop_cold.o \
 input.o \
+ions_nose.o \
 ions_positions.o \
 ksstates.o \
 ldaU_cp.o \
@@ -116,11 +114,9 @@ entropy.o
 
 QEMODS=$(BASEMODS)
 
-# see comments in file tldeps for explanations
-TLDEPS=bindir mods
-include ../../install/tldeps
+TLDEPS= bindir mods
 
-all : libcp.a manycp.x cp.x wfdd.x cppp.x
+all : tldeps libcp.a manycp.x cp.x wfdd.x cppp.x
 
 manycp.x : manycp.o libcp.a $(QEMODS)
 	$(LD) $(LDFLAGS) -o manycp.x manycp.o \
@@ -145,12 +141,13 @@ wfdd.x : wfdd.o
 	$(LD) $(LDFLAGS) -o $@ wfdd.o $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../CPV/src/$@ . )
 
+tldeps :
+	if test -n "$(TLDEPS)" ; then \
+	( cd ../.. ; $(MAKE) $(TLDEPS) || exit 1 ) ; fi
+
 clean :
 	- /bin/rm -f cppp.x *.o *.mod *.i core* *_tmp.f90 fort* \
 		*.cpp *.d *.L *.a *.s cp.x manycp.x wfdd.x
 	-/bin/rm -rf ../../bin/manycp.x ../../bin/cppp.x ../../bin/cp.x ../../bin/wfdd.x
 
-
 include make.depend
-
-

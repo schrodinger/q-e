@@ -1,7 +1,7 @@
 VERSION := $(shell awk -F\' '/version_number/{print $$2}' ../../include/qe_version.h )
 #VERSION = git
 HELPDOC = ../../dev-tools/helpdoc -version $(VERSION)
-LATEX   = pdflatex -interaction=nonstopmode -halt-on-error
+LATEX   = pdflatex
 LATEX2HTML = latex2html
 
 PDFS = user_guide.pdf
@@ -68,5 +68,5 @@ INPUT_ALL_CURRENTS.txt: %.txt: %.def input_xx.xsl
 
 link_on_main_doc:
 	-@( cd ../../Doc ; ln -fs ../QEHeat/Doc/INPUT_ALL_CURRENTS.html . ; \
-	ln -fs ../QEHEAT/Doc/INPUT_ALL_CURRENTS.xml . ; \
+	ln -fs ../QEHeat/Doc/INPUT_ALL_CURRENTS.xml . ; \
 	ln -fs ../QEHeat/Doc/INPUT_ALL_CURRENTS.txt .) 

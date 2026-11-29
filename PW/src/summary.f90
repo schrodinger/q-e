@@ -18,7 +18,7 @@ SUBROUTINE summary()
   USE kinds,           ONLY : DP
   USE run_info,        ONLY : title
   USE constants,       ONLY : amu_ry, rytoev
-  USE cell_base,       ONLY : alat, ibrav, omega, at, bg, celldm, wmass, pbc
+  USE cell_base,       ONLY : alat, ibrav, omega, at, bg, celldm, wmass
   USE ions_base,       ONLY : nat, atm, zv, tau, ntyp => nsp, ityp
   USE cellmd,          ONLY : calc, lmovecell
   USE ions_base,       ONLY : amass, if_pos
@@ -55,11 +55,6 @@ SUBROUTINE summary()
   USE environment,     ONLY : print_cuda_info
   USE london_module,   ONLY : print_london
   USE dftd3_qe,        ONLY : dftd3_printout, dftd3, dftd3_in
-  USE dynamics_module, ONLY : dt 
-  USE control_flags,   ONLY : tnosep
-  USE ions_nose,       ONLY : ions_nose_info 
-  USE cell_nose,       ONLY : cell_nose_info 
-
   !
 #if defined (__ENVIRON)
   USE plugin_flags,        ONLY : use_environ
@@ -170,8 +165,6 @@ SUBROUTINE summary()
 #if defined (__ENVIRON)
   IF (use_environ) CALL print_environ_summary()
 #endif
-CALL ions_nose_info(dt)
-CALL cell_nose_info(dt) 
   !
   ! ... CUDA
   !
@@ -281,15 +274,8 @@ CALL cell_nose_info(dt)
   ENDIF
   !
   IF ( llondon ) CALL print_london ( )
-  IF ( ldftd3 )  THEN
-     ALLOCATE (xau(3,nat))
-     DO na = 1, nat
-        xau(:,na) = pbc ( tau(:,na)*alat ) 
-     END DO
-     CALL dftd3_printout(dftd3, dftd3_in, stdout, ntyp, atm, &
-       nat, ityp, xau, at*alat )
-     DEALLOCATE (xau)
-  END IF
+  IF ( ldftd3 )  CALL dftd3_printout(dftd3, dftd3_in, stdout, ntyp, atm, &
+       nat, ityp, tau, at, alat )
   !
   !  output of starting magnetization
   !
@@ -376,7 +362,8 @@ CALL cell_nose_info(dt)
   ENDIF
 
   IF ( real_space ) WRITE( stdout, &
-       & '(5x,"Real space treatment of Beta functions (CHECK MANUAL) ")' )
+       & '(5x,"Real space treatment of Beta functions,", &
+       &      " V.1 (BE SURE TO CHECK MANUAL!)")' )
   IF ( tbeta_smoothing ) WRITE( stdout, '(5x,"Beta functions are smoothed ")' )
   IF ( tqr ) WRITE( stdout, '(5x,"Real space treatment of Q(r)")' )
   IF ( tq_smoothing ) WRITE( stdout, '(5x,"Augmentation charges are smoothed ")' )

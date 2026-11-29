@@ -10,7 +10,7 @@
 SUBROUTINE dnsq_orth() 
   !-----------------------------------------------------------------------
   !! DFPT+U: This routine calculates, in case of USPP, the bare variation 
-  !! of the occupation matrix due to orthogonality constraints.
+  !! of the occupation matrix due to orthogonality contraints.
   !
   !! $$ \text{dnsorth_cart}(m1,m2,\text{ispin},I,\text{icart},na) = 
   !!   - \sum_{k,n,n'} \text{wgg}(n,n',k) \cdot \langle\psi(n,k,\text{ispin})|
@@ -33,8 +33,9 @@ SUBROUTINE dnsq_orth()
   USE ions_base,     ONLY : nat, ityp, ntyp => nsp
   USE ldaU,          ONLY : Hubbard_lmax, Hubbard_l, is_hubbard, offsetU, nwfcU
   USE ldaU_ph,       ONLY : dvkb, vkbkpq, dvkbkpq, &
-                            dnsorth_cart, read_dns_bare, dnsorth
-  USE ldaU_lr,       ONLY : swfcatomk, swfcatomkpq, proj1, proj2
+                            proj1, proj2, dnsorth_cart, &
+                            read_dns_bare, dnsorth
+  USE ldaU_lr,       ONLY : swfcatomk, swfcatomkpq
   USE klist,         ONLY : xk, wk,  ngk, igk_k
   USE wvfct,         ONLY : npwx, wg, nbnd 
   USE qpoint,        ONLY : nksq, ikks, ikqs
@@ -66,6 +67,7 @@ SUBROUTINE dnsq_orth()
   COMPLEX(DP), ALLOCATABLE :: dpqq(:), dpqq1(:), sum_dpqq(:,:)
   REAL(DP), ALLOCATABLE :: wgg(:,:,:)
   LOGICAL :: exst 
+  COMPLEX(DP), EXTERNAL :: ZDOTC
   !
   CALL start_clock( 'dnsq_orth' )
   !
@@ -164,8 +166,8 @@ SUBROUTINE dnsq_orth()
               DO m = 1, 2*Hubbard_l(nt)+1
                  ihubst = offsetU(nah) + m   ! I m index
                  DO ibnd = 1, nbnd
-                 proj1(ibnd,ihubst) = dot_product(swfcatomk(1:npw,ihubst),  evc(1:npw,ibnd))
-                 proj2(ibnd,ihubst) = dot_product(swfcatomkpq(1:npwq,ihubst), evq(1:npwq,ibnd))
+                    proj1(ibnd,ihubst) = ZDOTC (npw,  swfcatomk(:,ihubst),   1, evc(:,ibnd), 1)
+                    proj2(ibnd,ihubst) = ZDOTC (npwq, swfcatomkpq(:,ihubst), 1, evq(:,ibnd), 1)
                  ENDDO
               ENDDO
            ENDIF 
@@ -176,12 +178,12 @@ SUBROUTINE dnsq_orth()
         ! 
         DO na = 1, nat
            !
+           nt = ityp(na)
+           !
            DO icart = 1, 3 
               !   
               ! Calculates the derivatives \delta(na,icart) of beta functions
               ! only for j=na, at k and k+q (for all the states l,l')
-              !
-              nt = ityp(na)
               !
               DO ih = 1, nh(nt)
                  !

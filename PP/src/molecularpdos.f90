@@ -408,7 +408,7 @@ PROGRAM molecularpdos
      !
   END IF
   !
-  CALL environment_end( ) 
+  CALL environment_end ( 'MOLECULARPDOS' ) 
   !
   CALL stop_pp
   !

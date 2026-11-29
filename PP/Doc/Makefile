@@ -1,6 +1,6 @@
 VERSION := $(shell awk -F\' '/version_number/{print $$2}' ../../include/qe_version.h )
 HELPDOC = ../../dev-tools/helpdoc -version $(VERSION)
-LATEX   = pdflatex -interaction=nonstopmode -halt-on-error
+LATEX   = pdflatex
 LATEX2HTML = latex2html
 
 
@@ -18,8 +18,7 @@ HTMLS = INPUT_BAND_INTERPOLATION.html \
 	INPUT_PROJWFC.html \
 	INPUT_pw2bgw.html \
 	INPUT_pw2gw.html \
-	INPUT_pw2wannier90.html \
-	INPUT_wannier2pw.html
+	INPUT_pw2wannier90.html
 
 PDFS = eps_man.pdf user_guide.pdf
 AUXS = $(PDFS:.pdf=.aux)

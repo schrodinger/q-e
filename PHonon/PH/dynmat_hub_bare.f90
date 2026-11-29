@@ -35,8 +35,8 @@ SUBROUTINE dynmat_hub_bare
   USE ldaU,          ONLY : Hubbard_l, is_hubbard, Hubbard_J0, &
                             Hubbard_lmax, offsetU, nwfcU
   USE ldaU_ph,       ONLY : dnsbare, wfcatomk, wfcatomkpq, dvkb, vkbkpq, &
-                            dvkbkpq, projpb, projpdb, read_dns_bare, d2ns_type
-  USE ldaU_lr,       ONLY : effU, swfcatomk, proj1
+                            dvkbkpq, proj1, projpb, projpdb, read_dns_bare, d2ns_type
+  USE ldaU_lr,       ONLY : effU, swfcatomk
   USE wavefunctions, ONLY : evc
   USE units_lr,      ONLY : iuwfc, lrwfc, iuatwfc, iuatswfc
   USE uspp,          ONLY : vkb, nkb, ofsbeta
@@ -82,6 +82,7 @@ SUBROUTINE dynmat_hub_bare
   COMPLEX(DP) :: dnsaux1, dnsaux2, d2ns_bare_aux, d2ns_bare_k, work
   LOGICAL :: exst
   COMPLEX(DP), ALLOCATABLE :: d2ns_bare(:,:,:,:,:,:), dynwrk(:,:)  
+  COMPLEX(DP), EXTERNAL :: ZDOTC  
   !
   CALL start_clock ( 'dynmat_hub_bare' )
   !
@@ -190,14 +191,13 @@ SUBROUTINE dynmat_hub_bare
         !
         proj1 = (0.d0, 0.d0)
         !
-        !FIXME use zgemms here 
         DO nah = 1, nat
            nt = ityp(nah)
            IF (is_hubbard(nt)) THEN
               DO m1 = 1, 2*Hubbard_l(nt)+1
                  ihubst1 = offsetU(nah) + m1   ! I m index
                  DO ibnd = 1, nbnd
-                 proj1(ibnd, ihubst1) = dot_product (swfcatomk(1:npw,ihubst1), evc(1:npw,ibnd))
+                    proj1(ibnd, ihubst1) = ZDOTC (npw, swfcatomk(:,ihubst1), 1, evc(:,ibnd), 1)
                  ENDDO
               ENDDO
            ENDIF
@@ -208,13 +208,12 @@ SUBROUTINE dynmat_hub_bare
         !
         projpb = (0.d0, 0.d0)
         !
-        !FIXME zgemms of even calbec could be use here 
         DO na = 1, nat    
            nt = ityp(na)  
            DO ih = 1, nh(nt)
               ibeta = ofsbeta(na) + ih
               DO ibnd = 1, nbnd
-                 projpb(ibnd, ibeta) = dot_product (evc(1:npw,ibnd), vkb(1:npw,ibeta))
+                 projpb(ibnd, ibeta) = ZDOTC (npw, evc(:,ibnd), 1, vkb(:,ibeta), 1)
               ENDDO
            ENDDO
         ENDDO
@@ -270,7 +269,7 @@ SUBROUTINE dynmat_hub_bare
                                             ! 
                                             DO ibnd = 1, nbnd
                                                projpdb(ibnd, ibeta, icar) = &
-                                                       dot_product(evc(1:npw,ibnd), dvkb(1:npw,ibeta,icar))
+                                                 ZDOTC (npw, evc(:,ibnd), 1, dvkb(:,ibeta,icar), 1)
                                             ENDDO
                                             !
                                          ENDDO ! ih

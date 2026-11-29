@@ -1,9 +1,7 @@
 # Makefile for QEHeat
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS= pwlibs phlibs
-include ../install/tldeps
+default: all
 
 all:
 	( cd src ; $(MAKE) all || exit 1 )

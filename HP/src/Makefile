@@ -2,8 +2,6 @@
 
 include ../../make.inc
 
-VPATH = @srcdir@
-
 # location of needed modules and included files (if any)
 MODFLAGS= $(BASEMOD_FLAGS) \
 	  $(MOD_FLAG)../../PW/src \
@@ -59,18 +57,20 @@ LRMODS = ../../LR_Modules/liblrmod.a
 PWOBJS = ../../PW/src/libpw.a ../../KS_Solvers/libks_solvers.a ../../dft-d3/libdftd3qe.a
 QEMODS = $(BASEMODS)
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs lrmods
-include ../../install/tldeps
+TLDEPS= hplibs
 
-all : hplibs hp.x 
+all : tldeps libs-hp hp.x 
 
-hplibs : libhp.a 
+libs-hp : libhp.a 
 
 hp.x : hp_main.o libhp.a $(PWOBJS) $(LRMODS)
 	$(LD) $(LDFLAGS) -o $@ hp_main.o libhp.a \
 		$(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../HP/src/hp.x . )
+
+tldeps :
+	if test -n "$(TLDEPS)" ; then \
+	( cd ../.. ; $(MAKE) $(TLDEPS) || exit 1 ) ; fi
 
 libhp.a : $(HPOBJS)
 	$(AR) $(ARFLAGS) $@ $?
@@ -81,3 +81,4 @@ clean :
 	- /bin/rm -rf ../../bin/hp.x 
 
 include make.depend
+# DO NOT DELETE

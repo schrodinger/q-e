@@ -43,7 +43,6 @@ subroutine zstar_eu_us
   USE ldaU,             ONLY : lda_plus_u
   USE dv_of_drho_lr
   USE uspp_init,        ONLY : init_us_2
-  USE incdrhoscf_mod,   ONLY : incdrhoscf, incdrhoscf_nc
   !
   implicit none
   !
@@ -92,10 +91,7 @@ subroutine zstar_eu_us
   do ik = 1, nksq
      ikk = ikks(ik)
      npw = ngk(ikk)
-     if (nksq.gt.1) then 
-        call get_buffer (evc, lrwfc, iuwfc, ikk)
-        !$acc update device(evc)
-     endif
+     if (nksq.gt.1) call get_buffer (evc, lrwfc, iuwfc, ikk)
      if (lsda) current_spin = isk (ikk)
      call init_us_2 (npw, igk_k(1,ikk), xk(1,ikk), vkb)
      weight = wk (ikk)
@@ -103,10 +99,10 @@ subroutine zstar_eu_us
         nrec = (jpol - 1) * nksq + ik
         call get_buffer(dpsi, lrdwf, iudwf, nrec)
         if (noncolin) then
-           call incdrhoscf_nc (dvscf(:,:,jpol),weight,ik, &
+           call incdrhoscf_nc (dvscf(1,1,jpol),weight,ik, &
                               dbecsum_nc(1,1,1,1,jpol), dpsi, 1.0d0)
         else
-           call incdrhoscf (dvscf(:,current_spin,jpol),weight,ik, &
+           call incdrhoscf (dvscf(1,current_spin,jpol),weight,ik, &
                             dbecsum(1,1,current_spin,jpol), dpsi)
         endif
      end do
@@ -132,7 +128,7 @@ subroutine zstar_eu_us
 
   IF (noncolin.and.okvan) CALL set_dbecsum_nc(dbecsum_nc, dbecsum, 3)
 
-  call lr_addusddens (3, dbecsum, dvscf)
+  call addusddense (dvscf, dbecsum)
 
   call mp_sum ( dvscf, inter_pool_comm )
 
@@ -153,7 +149,7 @@ subroutine zstar_eu_us
      !
      call dv_of_drho (dvscf (:, :, ipol))
   enddo
-  call psymdvscf(dvscf, dfftp)
+  call psymdvscf(dvscf)
 
 #ifdef TIMINIG_ZSTAR_US
   call stop_clock('zstar_us_3')
@@ -161,7 +157,7 @@ subroutine zstar_eu_us
 #endif
 !
 ! Calculate the parts with the perturbed Hartree and exchange and correlation
-! potential
+! potenial
 !
   imode0 = 0
   allocate(drhoscfh(dfftp%nnr,nspin_mag))

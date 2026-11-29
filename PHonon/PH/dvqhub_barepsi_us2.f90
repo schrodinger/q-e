@@ -24,8 +24,9 @@ SUBROUTINE dvqhub_barepsi_us2 (ik, dvqhbar, dvqhbar_orth, dvqhbar_orth_lm)
   USE klist,         ONLY : xk, ngk, igk_k
   USE ldaU,          ONLY : Hubbard_l, is_hubbard, Hubbard_J0, offsetU, nwfcU
   USE ldaU_ph,       ONLY : wfcatomk, wfcatomkpq, dwfcatomkpq,  &
-                            sdwfcatomk, sdwfcatomkpq, dvkb, vkbkpq, dvkbkpq
-  USE ldaU_lr,       ONLY : effU, swfcatomk, swfcatomkpq, proj1, proj2
+                            sdwfcatomk, sdwfcatomkpq, dvkb, vkbkpq, dvkbkpq, &
+                            proj1, proj2
+  USE ldaU_lr,       ONLY : effU, swfcatomk, swfcatomkpq
   USE wvfct,         ONLY : npwx, nbnd
   USE uspp,          ONLY : vkb, nkb, okvan, ofsbeta
   USE qpoint,        ONLY : nksq, ikks, ikqs
@@ -55,6 +56,7 @@ SUBROUTINE dvqhub_barepsi_us2 (ik, dvqhbar, dvqhbar_orth, dvqhbar_orth_lm)
                               dvqi_orth(:,:), dvqi_orth_lm(:,:), aux1(:), aux2(:)
   INTEGER :: i, j, k, icart, na, nt, l, ih, n, mu, ig, npw, npwq, &
              ihubst, ihubst1, ihubst2, nah, m, m1, m2, ibnd, op_spin, ikk, ikq, ibeta
+  COMPLEX(DP), EXTERNAL :: ZDOTC
   !
   CALL start_clock( 'dvqhub_barepsi_us2' )
   !
@@ -182,10 +184,9 @@ SUBROUTINE dvqhub_barepsi_us2 (ik, dvqhbar, dvqhbar_orth, dvqhbar_orth_lm)
                  ! proj1 (ihubst, ibnd) = < S_{k}\phi_(k,I,m) | psi(inbd,k) >
                  ! proj2 (ihubst, ibnd) = < \Delta_{-q}(S_{k+q} \phi_(k+q,I,m)) | psi(inbd,k) > 
                  !
-                 !FIXME these are zgemms 
                  DO ibnd = 1, nbnd
-                 proj1(ibnd,ihubst) = dot_product(swfcatomk(1:npw,ihubst), evc(1:npw,ibnd))
-                 proj2(ibnd,ihubst) = dot_product(dmqsphi(1:npw,ihubst), evc(1:npw,ibnd))
+                    proj1(ibnd,ihubst) = ZDOTC (npw, swfcatomk(:,ihubst), 1, evc(:,ibnd), 1)
+                    proj2(ibnd,ihubst) = ZDOTC (npw, dmqsphi(:,ihubst), 1, evc(:,ibnd), 1)
                  ENDDO
                  !
               ENDDO ! m

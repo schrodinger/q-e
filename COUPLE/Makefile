@@ -2,9 +2,7 @@
 
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-TLDEPS=pw cp
-include ../install/tldeps
+default: all
 
 all: libcouple
 

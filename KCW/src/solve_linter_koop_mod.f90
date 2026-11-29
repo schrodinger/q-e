@@ -1,9 +1,10 @@
-! Copyright (C) 2003-2026 Quantum ESPRESSO Foundation
+! Copyright (C) 2003-2021 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
 ! or http://www.gnu.org/copyleft/gpl.txt .
 !
+!#include "f_defs.h"
 
 MODULE solve_linter_koop_mod
 
@@ -28,7 +29,6 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   USE control_kcw
   USE dv_of_drho_lr
   USE kinds,                 ONLY : DP
-  USE constants,             ONLY : tpi
   USE ions_base,             ONLY : nat
   USE io_global,             ONLY : stdout
   USE wavefunctions,         ONLY : evc, psic
@@ -56,16 +56,8 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   USE response_kernels,      ONLY : sternheimer_kernel
   USE scf,                   ONLY : vrs
   USE qpoint_aux,            ONLY : ikmks
-  USE lr_symm_base,          ONLY : lr_npert, upert, upert_mq, minus_q, nsymq
-  USE qpoint,                ONLY : xq
-  USE symm_base,             ONLY : ft
-  USE cell_base,             ONLY : at
-  ! For LDOS at q=0 - apparently unused
-  USE dfpt_type,             ONLY : dfpt_ldos_type, allocate_dfpt_ldos, &
-                                    deallocate_dfpt_ldos
-  USE localdos_mod,          ONLY : localdos_new
-  USE ener,                  ONLY : ef
-  ! end LDOS at q=0 
+  !
+  !USE cell_base,            ONLY : omega
   !
   IMPLICIT NONE
   !
@@ -73,17 +65,17 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   COMPLEX(DP), INTENT(out) ::  drhog_scf (ngms, nspin_mag)
   COMPLEX(DP), INTENT(out), optional :: drhor_scf(dffts%nnr,nspin_mag)
   !
-  ! For LDOS at q=0 - apparently unused
-  TYPE(dfpt_ldos_type) :: ldos_data
-  ! end LDOS at q=0 
   REAL(DP) :: averlt, &
               thresh, & ! convergence threshold
-              dr2       ! self-consistency error
+              dr2,    & ! self-consistency error
+              dos_ef    ! DOS at Fermi energy (in calculation for a metal)
   !
   COMPLEX(DP), ALLOCATABLE :: & 
               drhoscf (:,:),    & !
               drhoscfh (:,:),   & !
               dvscfout (:,:),   & !
+              ldos (:,:),       & !
+              ldoss (:,:),      & !
               dbecsum(:,:,:,:), & !
               dbecsum_nc (:,:,:,:,:,:), & !
               aux(:),           & !
@@ -93,6 +85,8 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   COMPLEX(DP), ALLOCATABLE, target :: dvscfin(:,:)
   ! change of the scf potential 
   COMPLEX(DP), pointer :: dvscfins (:,:,:)
+  ! change of the scf potential (smooth part only)
+  REAL(DP), ALLOCATABLE :: becsum1(:,:,:)
   !
   LOGICAL :: lmetq0,     & ! true if xq=(0,0,0) in a metal
              all_conv,   & ! true if the Linear system converged for all the bands and k-points
@@ -117,10 +111,6 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   !!## DEBUG 
   !
   LOGICAL :: new
-  COMPLEX(DP)    ::   imag
-  REAL(DP)       ::   xq_cryst(3)
-  INTEGER        ::   isym
-
   ! Set to false to revert to the previous implementation of the Linear solver (consistent with QE7.1)
   new = .true.
   !
@@ -143,22 +133,6 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   ALLOCATE (drhoscfh (dfftp%nnr, nspin_mag))
   ALLOCATE (dvscfout (dfftp%nnr, nspin_mag))    
   ALLOCATE (dbecsum ( (nhm * (nhm + 1))/2 , nat , nspin_mag , 1)) 
-  !
-  ! Set symmetry representation in lr_symm_base
-  !
-  lr_npert = 1
-  ALLOCATE(upert(lr_npert, lr_npert, nsymq))
-  xq_cryst = xq
-  imag = (0.D0, 1.D0)
-  CALL cryst_to_cart(1,xq_cryst,at,-1)
-  DO isym = 1, nsymq
-     upert(1, 1, isym) = EXP(- imag * tpi * dot_product( xq_cryst(:), ft(:, isym) ) ) 
-  ENDDO
-  IF (minus_q) THEN
-     ALLOCATE(upert_mq(lr_npert, lr_npert))
-     upert_mq(1, 1) = (1.d0, 0.d0)
-  ENDIF ! minus_q
-  ! 
   IF (noncolin) allocate (dbecsum_nc (nhm,nhm, nat , nspin , 1, nsolv))
   ALLOCATE (aux ( dffts%nnr ))    
   ALLOCATE (drhoc(dfftp%nnr))
@@ -172,12 +146,14 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   ENDIF 
   IF (kcw_at_ks .AND. fix_orb) WRITE (stdout, '("FREEZING ORBITAL #", i4, 3x , "spin", i4)') i_ref, spin_ref
   !
-  ! if q=0 for a metal: ALLOCATE and compute local DOS at Ef (unused?)
-  ! 
+  ! if q=0 for a metal: ALLOCATE and compute local DOS at Ef
+  !
   lmetq0 = lgauss .AND. lgamma
   IF (lmetq0) THEN
-     CALL allocate_dfpt_ldos(ldos_data)
-     CALL localdos_new(ldos_data, ef)
+     ALLOCATE ( ldos ( dfftp%nnr, nspin_mag) )    
+     ALLOCATE ( ldoss( dffts%nnr, nspin_mag) )    
+     ALLOCATE (becsum1 ( (nhm * (nhm + 1))/2 , nat , nspin_mag))
+     CALL localdos ( ldos , ldoss , becsum1, dos_ef )
   ENDIF
   !
   DO ik = 1, nksq 
@@ -284,12 +260,6 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
      !   drhoscfh(:, nspin) = psic(:)
      !ENDIF
      !
-     ! Symmetrization of the response charge density.
-     !
-     IF (irr_bz) CALL psymdvscf (drhoscfh, dfftp)
-     !
-
-     !
      !    Now we compute for all perturbations the total charge and potential
      !
      !CALL addusddens (drhoscfh, dbecsum, irr, imode0, 1, 0)
@@ -354,7 +324,8 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   !
   ! The induced density in G space
   !
-  if (lmetq0) CALL deallocate_dfpt_ldos(ldos_data)
+  if (lmetq0) DEALLOCATE (ldoss)
+  if (lmetq0) DEALLOCATE (ldos)
   DEALLOCATE (aux)
   DEALLOCATE (drhoc)
   DEALLOCATE (dbecsum)
@@ -364,9 +335,7 @@ subroutine solve_linter_koop ( spin_ref, i_ref, delta_vr, drhog_scf, delta_vg, d
   DEALLOCATE (drhoscfh)
   IF (doublegrid) DEALLOCATE (dvscfins)
   DEALLOCATE (dvscfin)
-  DEALLOCATE (upert)
-  IF (minus_q) DEALLOCATE(upert_mq) 
-  ! 
+  !
   CALL stop_clock ('solve_linter')
   !
   RETURN
@@ -417,7 +386,6 @@ SUBROUTINE kcw_dvqpsi (ik, delta_vr, isolv)
   USE fft_base,              ONLY : dffts
   USE klist,                 ONLY : igk_k, ngk
   USE fft_interfaces,        ONLY : fwfft, invfft
-  USE fft_wave,              ONLY : invfft_wave, fwfft_wave
   USE qpoint,                ONLY : npwq, ikks, ikqs
   USE lsda_mod,              ONLY : nspin, current_spin
   USE wavefunctions,         ONLY : evc
@@ -446,7 +414,7 @@ SUBROUTINE kcw_dvqpsi (ik, delta_vr, isolv)
   !          aux (dffts%nl(igk_k(ig,ikk)),1)=evc(ig,ibnd)
   !       ENDDO
   !       CALL invfft ('Wave', aux, dffts)
-         CALL invfft_wave (npwx, npw, igk_k (1,ikk), evc(:,ibnd), aux )
+         CALL invfft_wave (npw, igk_k (1,ikk), evc(:,ibnd), aux )
 
          DO ir = 1, dffts%nnr
              aux(ir,1)=aux(ir,1)*delta_vr(ir,current_spin) 
@@ -456,10 +424,10 @@ SUBROUTINE kcw_dvqpsi (ik, delta_vr, isolv)
  !        DO ig = 1, npwq
  !           dvpsi(ig,ibnd)=aux(dffts%nl(igk_k(ig,ikq)),1)
  !        ENDDO
-         CALL fwfft_wave (npwx, npwq, igk_k (1,ikq), dvpsi(:,ibnd) , aux)
+         CALL fwfft_wave (npwq, igk_k (1,ikq), dvpsi(:,ibnd) , aux)
 
       ELSEIF (nspin==4) THEN
-         CALL invfft_wave (npwx, npw, igk_k (1,ikk), evc(:,ibnd), aux )
+         CALL invfft_wave (npw, igk_k (1,ikk), evc(:,ibnd), aux )
          IF (domag) then
             DO ir = 1, dffts%nnr
                sup=aux(ir,1)*(delta_vr(ir,1)+delta_vr(ir,4))+ &
@@ -475,7 +443,7 @@ SUBROUTINE kcw_dvqpsi (ik, delta_vr, isolv)
                aux(ir,2)=aux(ir,2)*delta_vr(ir,1)
             ENDDO
          END IF
-         CALL fwfft_wave (npwx, npwq, igk_k (1,ikq),dvpsi(:,ibnd) , aux)
+         CALL fwfft_wave (npwq, igk_k (1,ikq),dvpsi(:,ibnd) , aux)
       ENDIF
      !
   ENDDO
@@ -511,7 +479,6 @@ SUBROUTINE sternheimer_kernel_old(first_iter, npert, i_ref, lrdvpsi, iudvpsi, &
   USE io_global,             ONLY : stdout
   USE mp_global,             ONLY : inter_pool_comm 
   USE gvecs,                 ONLY : ngms
-  USE incdrhoscf_mod,        ONLY : incdrhoscf
   !
   LOGICAL, INTENT (IN) :: first_iter
   INTEGER, INTENT (IN) :: i_ref
@@ -521,7 +488,7 @@ SUBROUTINE sternheimer_kernel_old(first_iter, npert, i_ref, lrdvpsi, iudvpsi, &
   COMPLEX(DP), POINTER, INTENT(IN) :: dvscfins(:, :, :)
   LOGICAL, INTENT(OUT) :: all_conv
   REAL(DP), INTENT(OUT) :: averlt
-  COMPLEX(DP), INTENT(INOUT) :: drhoscf(dffts%nnr, nspin, npert)
+  COMPLEX(DP), INTENT(INOUT) :: drhoscf(dfftp%nnr, nspin, npert)
   COMPLEX(DP), INTENT(INOUT) :: dbecsum(nhm*(nhm+1)/2, nat, nspin, npert)
   INTEGER, INTENT(IN) :: lrdvpsi
   INTEGER, INTENT(IN) :: iudvpsi
@@ -644,7 +611,7 @@ SUBROUTINE sternheimer_kernel_old(first_iter, npert, i_ref, lrdvpsi, iudvpsi, &
        ENDIF
      ENDIF
      !
-     CALL incdrhoscf (drhoscf(:,current_spin,1), weight, ik, &
+     CALL incdrhoscf (drhoscf(1,current_spin,1), weight, ik, &
                       dbecsum(1,1,current_spin,1), DPsi)
     !
 !!## DEBUG 

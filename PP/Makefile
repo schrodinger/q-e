@@ -1,9 +1,7 @@
 # Makefile for PostProc
 sinclude ../make.inc
 
-# see comments in file tldeps for explanations
-include ../install/tldeps
-TLDEPS=pwlibs
+default: all
 
 all:
 	if test -d src ; then \

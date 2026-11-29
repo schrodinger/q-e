@@ -16,8 +16,9 @@ set(src_davidson
     Davidson_RCI/david_rci.f90
     Davidson/cegterg.f90
     Davidson/regterg.f90
-    Davidson/pregterg.f90
-    Davidson/pcegterg.f90)
+    # GPU
+    Davidson/regterg_gpu.f90
+    Davidson/cegterg_gpu.f90)
 qe_enable_cuda_fortran("${src_davidson}")
 
 set(src_davidson_rci
@@ -25,8 +26,20 @@ set(src_davidson_rci
 
 set(src_cg
     CG/ccgdiagg.f90
-    CG/rcgdiagg.f90)
+    CG/rcgdiagg.f90
+    # GPU
+    CG/rcgdiagg_gpu.f90
+    CG/ccgdiagg_gpu.f90)
 qe_enable_cuda_fortran("${src_cg}")
+
+set(src_ppcg
+    PPCG/ppcg_gamma.f90
+    PPCG/ppcg_k.f90
+    # GPU
+    PPCG/ppcg_gamma_gpu.f90
+    PPCG/ppcg_k_gpu.f90
+    PPCG/generic_cublas.f90)
+qe_enable_cuda_fortran("${src_ppcg}")
 
 set(src_dense
     DENSE/rotate_HSpsi_gamma.f90
@@ -37,7 +50,15 @@ set(src_dense
     DENSE/rotate_xpsi_gamma.f90
     DENSE/gram_schmidt_k.f90
     DENSE/gram_schmidt_gamma.f90
-    DENSE/rotate_driver.f90)
+    DENSE/rotate_driver.f90
+    # GPU
+    DENSE/rotate_wfc_gamma_gpu.f90
+    DENSE/rotate_xpsi_k_gpu.f90
+    DENSE/rotate_xpsi_gamma_gpu.f90
+    DENSE/gram_schmidt_k_gpu.f90
+    DENSE/gram_schmidt_gamma_gpu.f90
+    DENSE/rotate_wfc_k_gpu.f90
+    DENSE/rotate_driver_cuf.f90)
 qe_enable_cuda_fortran("${src_dense}")
 
 set(src_paro
@@ -52,13 +73,12 @@ set(src_paro
 qe_enable_cuda_fortran("${src_paro}")
 
 set(src_rmmdiis
-    RMM/crmmdiagg.f90
-    RMM/rrmmdiagg.f90)
+    RMM/crmmdiagg.f90 
+    RMM/rrmmdiagg.f90 
+    # GPU
+    RMM/crmmdiagg_gpu.f90
+    RMM/rrmmdiagg_gpu.f90)
     qe_enable_cuda_fortran("${src_rmmdiis}")
-
-set(src_direct
-    Direct/direct_diag_k.f90)
-qe_enable_cuda_fortran("${src_direct}")
 
 qe_add_library(qe_kssolver_davidson ${src_davidson})
 target_link_libraries(qe_kssolver_davidson
@@ -86,6 +106,16 @@ target_link_libraries(qe_kssolver_cg
         qe_utilx
         qe_mpi_fortran
         qe_devxlib)
+
+qe_add_library(qe_kssolver_ppcg ${src_ppcg})
+target_link_libraries(qe_kssolver_ppcg
+    PRIVATE
+        qe_scalapack
+        qe_openacc_fortran
+        qe_openmp_fortran
+        qe_lax
+        qe_utilx
+        qe_mpi_fortran)
 
 qe_add_library(qe_kssolver_dense ${src_dense})
 target_link_libraries(qe_kssolver_dense
@@ -122,14 +152,7 @@ target_link_libraries(qe_kssolver_rmmdiis
         qe_openacc_fortran
         qe_utilx
 	qe_devxlib
-        qe_mpi_fortran )
-
-qe_add_library(qe_kssolver_direct ${src_direct})
-target_link_libraries(qe_kssolver_direct
-    PRIVATE
-        qe_lax
-        qe_utilx
-        qe_mpi_fortran)
+        qe_mpi_fortran )  
 
 ###########################################################
 
@@ -137,7 +160,7 @@ qe_install_targets(
     qe_kssolver_davidson
     qe_kssolver_davidsonrci
     qe_kssolver_cg
+    qe_kssolver_ppcg
     qe_kssolver_paro
     qe_kssolver_dense
-    qe_kssolver_rmmdiis
-    qe_kssolver_direct)
+    qe_kssolver_rmmdiis)

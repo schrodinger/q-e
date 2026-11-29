@@ -126,11 +126,7 @@ SUBROUTINE lr_alloc_init()
     sevc1(:,:,:) = (0.0d0,0.0d0)
   ENDIF
   !
-  IF (magnons .or. eels) THEN
-     ALLOCATE(d0psi(npwx*npol,nbnd,nksq,n_ipol))
-  ELSE
-     ALLOCATE(d0psi(npwx*npol,nbnd,nksq,n_op))
-  ENDIF
+  ALLOCATE(d0psi(npwx*npol,nbnd,nksq,n_ipol))
   !
   evc0(:,:,:)       = (0.0d0,0.0d0)
   evc1_old(:,:,:,:) = (0.0d0,0.0d0)
@@ -187,8 +183,14 @@ SUBROUTINE lr_alloc_init()
   ! Allocate the R-space unperturbed orbitals
   !
   IF (dffts%has_task_groups) THEN
+     ALLOCATE(tg_revc0(dffts%nnr_tg,nbnd,nksq))
      IF (.NOT. ALLOCATED(tg_psic)) &
           & ALLOCATE( tg_psic(dffts%nnr_tg) )
+  ELSE
+     IF (.NOT.eels) THEN
+        ALLOCATE(revc0(dffts%nnr,nbnd,nksq))
+        revc0(:,:,:) = (0.0d0,0.0d0)
+     ENDIF
   ENDIF
   !
   ! Optical case: allocate the response charge-density
@@ -253,21 +255,20 @@ SUBROUTINE lr_alloc_init()
   ALLOCATE(alpha_store(n_ipol,itermax))
   ALLOCATE(beta_store(n_ipol,itermax))
   ALLOCATE(gamma_store(n_ipol,itermax))
-  IF (eels) THEN
-     ALLOCATE(zeta_store(n_ipol,n_ipol,itermax))
-  ELSE
-     ALLOCATE(zeta_store(n_ipol,n_op,itermax))
-  ENDIF
+  ALLOCATE(zeta_store(n_ipol,n_ipol,itermax))
   alpha_store(:,:)  = 0.0d0
   beta_store(:,:)   = 0.0d0
   gamma_store(:,:)  = 0.0d0
   zeta_store(:,:,:) = (0.0d0,0.0d0)
   !
   IF (magnons) THEN
+     DEALLOCATE (zeta_store)
+     ALLOCATE(zeta_store(n_ipol,n_op,itermax))
      ALLOCATE(alpha_magnons_store(n_ipol,itermax))
      ALLOCATE(gamma_magnons_store(n_ipol,itermax))
      alpha_magnons_store = (0.0d0, 0.0d0)
      gamma_magnons_store = (0.0d0, 0.0d0)
+     zeta_store(:,:,:) = (0.0d0,0.0d0)
   ENDIF
   !
   IF (gamma_only) THEN

@@ -1,9 +1,7 @@
 # Makefile for TDDFPT
 include ../make.inc
 
-# see comments in file tldeps for explanations
-include ../install/tldeps
-TLDEPS=lrmods
+default: all
 
 all: bindir tddfpt
 

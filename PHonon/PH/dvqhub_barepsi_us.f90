@@ -46,8 +46,9 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
   USE klist,         ONLY : xk, ngk, igk_k
   USE ldaU,          ONLY : Hubbard_l, is_hubbard, Hubbard_J0, offsetU, nwfcU
   USE ldaU_ph,       ONLY : wfcatomk, wfcatomkpq, dwfcatomkpq, &
-                            sdwfcatomk, sdwfcatomkpq, dvkb, vkbkpq, dvkbkpq, dnsbare
-  USE ldaU_lr,       ONLY : effU, swfcatomk, swfcatomkpq, proj1, proj2
+                            sdwfcatomk, sdwfcatomkpq, dvkb, vkbkpq, dvkbkpq, &
+                            proj1, proj2, dnsbare
+  USE ldaU_lr,       ONLY : effU, swfcatomk, swfcatomkpq
   USE wvfct,         ONLY : npwx, nbnd
   USE uspp,          ONLY : vkb, nkb, ofsbeta
   USE qpoint,        ONLY : nksq, ikks, ikqs
@@ -79,6 +80,7 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
   COMPLEX(DP), ALLOCATABLE :: aux1(:), aux2(:), aux3(:), aux4(:), aux5(:), &
                               dqsphi(:,:), dmqsphi(:,:), dvqi(:,:), dvqhbar(:,:,:,:), &
                               vkb_(:,:), dwfcatom_(:)
+  COMPLEX(DP), EXTERNAL :: ZDOTC
   !  
   ALLOCATE (proj1(nbnd,nwfcU))
   ALLOCATE (proj2(nbnd,nwfcU))
@@ -218,10 +220,9 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
                  ! proj1 (ihubst,ibnd) = < S_{k}\phi_(k,I,m)| psi(ibnd,k) >
                  ! proj2 (ihubst,ibnd) = < \Delta_{-q}(S_{k+q} \phi_(k+q,I,m)) | psi(ibnd,k) > 
                  !
-                 !FIXME these are zgemms 
                  DO ibnd = 1, nbnd
-                 proj1(ibnd,ihubst) = dot_product (swfcatomk(1:npw,ihubst), evc(1:npw,ibnd))
-                 proj2(ibnd,ihubst) = dot_product(dmqsphi(1:npw,ihubst), evc(1:npw,ibnd))
+                    proj1(ibnd,ihubst) = ZDOTC (npw, swfcatomk(:,ihubst), 1, evc(:,ibnd), 1)
+                    proj2(ibnd,ihubst) = ZDOTC (npw, dmqsphi(:,ihubst), 1, evc(:,ibnd), 1)
                  ENDDO
                  !
               ENDDO ! m

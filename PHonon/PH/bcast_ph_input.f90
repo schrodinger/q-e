@@ -16,13 +16,13 @@ subroutine bcast_ph_input ( )
 
   use mp, only: mp_bcast
   use mp_world, only: world_comm
-  USE control_lr, ONLY : lgamma, lrpa, nmix_ph, niter_ph, alpha_mix, tr2_ph, &
-                         reduce_io, lnoloc
-  USE control_ph, ONLY : start_irr, last_irr, start_q, last_q, &
-                         recover, ldisp, zue, zeu, epsil, trans, &
+  USE control_lr, ONLY : lgamma, lrpa
+  USE control_ph, ONLY : start_irr, last_irr, start_q, last_q, nmix_ph, &
+                         niter_ph, lnoloc, alpha_mix, tr2_ph, recover, &
+                         ldisp, reduce_io, zue, zeu, epsil, trans, &
                          ldiag, lqdir, search_sym,  electron_phonon, &
                          qplot, only_init, only_wfc, low_directory_check,&
-                         nk1, nk2, nk3, k1, k2, k3, lmultipole
+                         nk1, nk2, nk3, k1, k2, k3
   USE gamma_gamma, ONLY : asr
   USE disp, ONLY : nq1, nq2, nq3
   USE partial, ONLY : nat_todo
@@ -45,7 +45,7 @@ subroutine bcast_ph_input ( )
   USE dvscf_interpolate, ONLY : ldvscf_interpolate, do_long_range, &
       do_charge_neutral, wpot_dir
   USE ahc,           ONLY : elph_ahc, ahc_dir, ahc_nbnd, ahc_nbndskip, &
-      skip_upper
+      skip_upperfan
 
   implicit none
   !
@@ -72,7 +72,6 @@ subroutine bcast_ph_input ( )
   call mp_bcast (only_init, meta_ionode_id, world_comm )
   call mp_bcast (search_sym, meta_ionode_id, world_comm)
   call mp_bcast (read_dns_bare, meta_ionode_id, world_comm)
-  call mp_bcast (lmultipole, meta_ionode_id, world_comm )
   ! YAMBO >
   call mp_bcast (elph_yambo, meta_ionode_id, world_comm)
   call mp_bcast (dvscf_yambo, meta_ionode_id, world_comm)
@@ -82,7 +81,7 @@ subroutine bcast_ph_input ( )
   call mp_bcast (do_charge_neutral, meta_ionode_id, world_comm)
   call mp_bcast (do_long_range, meta_ionode_id, world_comm)
   call mp_bcast (elph_ahc, meta_ionode_id, world_comm)
-  call mp_bcast (skip_upper, meta_ionode_id, world_comm)
+  call mp_bcast (skip_upperfan, meta_ionode_id, world_comm)
   !
   ! integers
   !

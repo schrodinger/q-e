@@ -80,7 +80,6 @@ SUBROUTINE ch_psi_all (n, h, ah, e, ik, m)
      ! Hubbard potential.
      !
      CALL get_buffer (wfcU, nwordwfcU, iuatswfc, current_k)
-     !$acc update device(wfcU)
      !
      ! Compute the phase factor at k+q (needed for DFT+U+V)
      !
@@ -98,10 +97,14 @@ SUBROUTINE ch_psi_all (n, h, ah, e, ik, m)
   spsi (:,:) = (0.d0, 0.d0)
   ah (:,:) = (0.d0, 0.d0)
   !$acc end kernels
-  !
+#if defined(__CUDA)
+  CALL h_psi_gpu (npwx, n, m, h, hpsi)
+  CALL s_psi_acc (npwx, n, m, h, spsi)
+#else
   CALL h_psi (npwx, n, m, h, hpsi)
   CALL s_psi (npwx, n, m, h, spsi)
-  !
+#endif
+
   CALL start_clock ('last')
   !
   !   then we compute ( H - \epsilon S ) * h
@@ -153,6 +156,10 @@ CONTAINS
     !
     USE becmod, ONLY : becp, calbec
     USE control_lr,  ONLY : alpha_pv
+#if defined(__CUDA)
+    USE cublas
+#endif
+    
     IMPLICIT NONE
     INTEGER :: m_start, m_end
     INTEGER :: k
@@ -162,7 +169,7 @@ CONTAINS
 
     ALLOCATE (ps  ( nbnd , m))
     k = nbnd_occ (ikqs(ik))
-    CALL start_clock ('ch_psi_all_k')
+    CALL start_clock_gpu ('ch_psi_all_k')
     !
     !$acc data create( ps(1:nbnd, 1:m) ) present(evq, hpsi, spsi)
     !
@@ -177,10 +184,10 @@ CONTAINS
     !
     !$acc host_data use_device(spsi, ps, evq)
     IF (noncolin) THEN
-       CALL myzgemm ('C', 'N', k, m, npwx*npol, (1.d0, 0.d0) , evq, &
+       CALL zgemm ('C', 'N', k, m, npwx*npol, (1.d0, 0.d0) , evq, &
             npwx*npol, spsi, npwx*npol, (0.d0, 0.d0) , ps, nbnd)
     ELSE
-       CALL myzgemm ('C', 'N', k, m, n, (1.d0, 0.d0) , evq, &
+       CALL zgemm ('C', 'N', k, m, n, (1.d0, 0.d0) , evq, &
             npwx, spsi, npwx, (0.d0, 0.d0) , ps, nbnd)
     ENDIF
     !$acc end host_data
@@ -193,10 +200,10 @@ CONTAINS
     !$acc end host_data
     !$acc host_data use_device(hpsi, ps, evq)
     IF (noncolin) THEN
-       CALL myzgemm ('N', 'N', npwx*npol, m, k, (1.d0, 0.d0) , evq, &
+       CALL zgemm ('N', 'N', npwx*npol, m, k, (1.d0, 0.d0) , evq, &
             npwx*npol, ps, nbnd, (1.d0, 0.d0) , hpsi, npwx*npol)
     ELSE
-       CALL myzgemm ('N', 'N', n, m, k, (1.d0, 0.d0) , evq, &
+       CALL zgemm ('N', 'N', n, m, k, (1.d0, 0.d0) , evq, &
             npwx, ps, nbnd, (1.d0, 0.d0) , hpsi, npwx)
     END IF
     !$acc end host_data
@@ -208,7 +215,7 @@ CONTAINS
     !    And apply S again
     !
     IF (okvan) THEN
-       CALL start_clock ('ch_psi_calbec')
+       CALL start_clock_gpu ('ch_psi_calbec')
        if (use_bgrp_in_hpsi .AND. .NOT. exx_is_active() .AND. m > 1) then
           call divide (inter_bgrp_comm, m, m_start, m_end)
           if (m_end >= m_start) then
@@ -217,10 +224,9 @@ CONTAINS
        else
           CALL calbec (offload_type, n, vkb, hpsi, becp, m)
        endif
-       CALL stop_clock ('ch_psi_calbec')
-       !$acc wait
+       CALL stop_clock_gpu ('ch_psi_calbec')
     ENDIF ! okvan
-    CALL s_psi (npwx, n, m, hpsi, spsi)
+    CALL s_psi_acc (npwx, n, m, hpsi, spsi)
     !$acc parallel loop collapse(2)
     DO ibnd = 1, m
        DO ig = 1, n
@@ -239,7 +245,7 @@ CONTAINS
     END IF
 
     DEALLOCATE( ps)
-    CALL stop_clock ('ch_psi_all_k')
+    CALL stop_clock_gpu ('ch_psi_all_k')
     return
   END SUBROUTINE ch_psi_all_k
 
@@ -251,6 +257,7 @@ CONTAINS
     USE realus, ONLY : real_space, invfft_orbital_gamma, &
                        fwfft_orbital_gamma, calbec_rs_gamma,  s_psir_gamma
     use gvect,  only : gstart
+
     IMPLICIT NONE
     INTEGER :: m_start, m_end ,ntemp
     INTEGER :: ibnd, ig
@@ -259,7 +266,7 @@ CONTAINS
 
     ALLOCATE (ps  ( nbnd , m))
     ntemp = nbnd_occ (ik)
-    CALL start_clock ('ch_psi_all_gamma')
+    CALL start_clock_gpu ('ch_psi_all_gamma')
 
     !$acc data create( ps(1:nbnd, 1:m) ) present(evc)
 
@@ -282,7 +289,7 @@ CONTAINS
     CALL mp_sum ( ps, intra_bgrp_comm )
     !$acc end host_data
     !$acc host_data use_device(hpsi, ps, evc)
-    CALL mydgemm ('N', 'N', 2*n, m, ntemp , 1.d0 , evc, 2*npwx, ps, nbnd, 1.d0 , hpsi, 2*npwx)
+    CALL MYDGEMM ('N', 'N', 2*n, m, ntemp , 1.d0 , evc, 2*npwx, ps, nbnd, 1.d0 , hpsi, 2*npwx)
     !$acc end host_data
     !$acc kernels
     spsi(:,:) = hpsi(:,:)
@@ -302,17 +309,16 @@ CONTAINS
        !$acc update device(hpsi, spsi)
     ELSE
        IF (okvan) THEN
-          CALL start_clock ('ch_psi_calbec')
+          CALL start_clock_gpu ('ch_psi_calbec')
           if (use_bgrp_in_hpsi .AND. .NOT. exx_is_active() .AND. m > 1) then
              call divide( inter_bgrp_comm, m, m_start, m_end)
              if (m_end >= m_start) CALL calbec (offload_type, n, vkb, hpsi(:,m_start:m_end), becp, m_end- m_start + 1)
           else
              CALL calbec (offload_type, n, vkb, hpsi, becp, m)
           end if
-          CALL stop_clock ('ch_psi_calbec')
-          !$acc wait
+          CALL stop_clock_gpu ('ch_psi_calbec')
        ENDIF ! okvan
-       CALL s_psi (npwx, n, m, hpsi, spsi)
+       CALL s_psi_acc (npwx, n, m, hpsi, spsi)
     ENDIF
     !$acc parallel loop collapse(2)
     DO ibnd = 1, m
@@ -321,7 +327,7 @@ CONTAINS
        ENDDO
     ENDDO
     !$acc end parallel loop
-    CALL stop_clock ('ch_psi_all_gamma')
+    CALL stop_clock_gpu ('ch_psi_all_gamma')
 
     DEALLOCATE( ps )
     return

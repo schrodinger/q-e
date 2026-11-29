@@ -161,38 +161,6 @@ MODULE qes_types_module
     !
   END TYPE HubbardJ_type
   !
-  TYPE :: vector_type
-    !
-    CHARACTER(len=100) :: tagname
-    LOGICAL  :: lwrite = .FALSE.
-    LOGICAL  :: lread  = .FALSE.
-    !
-    INTEGER :: size
-    !
-    REAL(DP), DIMENSION(:), ALLOCATABLE :: vector
-    !
-  END TYPE vector_type
-  !
-  TYPE :: HubbardM_type
-    !
-    CHARACTER(len=100) :: tagname
-    LOGICAL  :: lwrite = .FALSE.
-    LOGICAL  :: lread  = .FALSE.
-    !
-    INTEGER :: size
-    CHARACTER(len=256) :: specie
-    LOGICAL :: specie_ispresent = .FALSE.
-    CHARACTER(len=256) :: label
-    LOGICAL :: label_ispresent = .FALSE.
-    INTEGER :: spin
-    LOGICAL :: spin_ispresent = .FALSE.
-    REAL(DP) :: jjj
-    LOGICAL :: jjj_ispresent = .FALSE.
-    !
-    REAL(DP), DIMENSION(:), ALLOCATABLE :: HubbardM
-    !
-  END TYPE HubbardM_type
-  !
   TYPE :: ChannelOcc_type
     !
     CHARACTER(len=100) :: tagname
@@ -243,53 +211,6 @@ MODULE qes_types_module
     REAL(DP), DIMENSION(:), ALLOCATABLE :: starting_ns
     !
   END TYPE starting_ns_type
-  !
-  TYPE :: integerVector_type
-    !
-    CHARACTER(len=100) :: tagname
-    LOGICAL  :: lwrite = .FALSE.
-    LOGICAL  :: lread  = .FALSE.
-    !
-    INTEGER :: size
-    !
-    INTEGER, DIMENSION(:), ALLOCATABLE :: integerVector
-    !
-  END TYPE integerVector_type
-  !
-  TYPE :: orderUm_type
-    !
-    CHARACTER(len=100) :: tagname
-    LOGICAL  :: lwrite = .FALSE.
-    LOGICAL  :: lread  = .FALSE.
-    !
-    INTEGER :: size
-    CHARACTER(len=256) :: specie
-    LOGICAL :: specie_ispresent = .FALSE.
-    CHARACTER(len=256) :: label
-    LOGICAL :: label_ispresent = .FALSE.
-    INTEGER :: spin
-    LOGICAL :: spin_ispresent = .FALSE.
-    INTEGER :: atomidx
-    LOGICAL :: atomidx_ispresent = .FALSE.
-    !
-    INTEGER, DIMENSION(:), ALLOCATABLE :: orderUm
-    !
-  END TYPE orderUm_type
-  !
-  TYPE :: matrix_type
-    !
-    CHARACTER(len=100) :: tagname
-    LOGICAL  :: lwrite = .FALSE.
-    LOGICAL  :: lread  = .FALSE.
-    !
-    INTEGER :: rank
-    INTEGER, DIMENSION(:), ALLOCATABLE :: dims
-    CHARACTER(len=256) :: order
-    LOGICAL :: order_ispresent = .FALSE.
-    !
-    REAL(DP), DIMENSION(:), ALLOCATABLE :: matrix
-    !
-  END TYPE matrix_type
   !
   TYPE :: Hubbard_ns_type
     !
@@ -506,24 +427,44 @@ MODULE qes_types_module
     !
   END TYPE cpnumstep_type
   !
-  TYPE :: pseudoPath_type
+  TYPE :: vector_type
     !
     CHARACTER(len=100) :: tagname
     LOGICAL  :: lwrite = .FALSE.
     LOGICAL  :: lread  = .FALSE.
     !
-    REAL(DP) :: Zval
-    LOGICAL :: Zval_ispresent = .FALSE.
-    INTEGER :: mesh
-    LOGICAL :: mesh_ispresent = .FALSE.
-    INTEGER :: nbeta
-    LOGICAL :: nbeta_ispresent = .FALSE.
-    INTEGER, DIMENSION(:), ALLOCATABLE :: l
-    LOGICAL :: l_ispresent = .FALSE.
+    INTEGER :: size
     !
-    CHARACTER(len=256) :: pseudoPath
+    REAL(DP), DIMENSION(:), ALLOCATABLE :: vector
     !
-  END TYPE pseudoPath_type
+  END TYPE vector_type
+  !
+  TYPE :: integerVector_type
+    !
+    CHARACTER(len=100) :: tagname
+    LOGICAL  :: lwrite = .FALSE.
+    LOGICAL  :: lread  = .FALSE.
+    !
+    INTEGER :: size
+    !
+    INTEGER, DIMENSION(:), ALLOCATABLE :: integerVector
+    !
+  END TYPE integerVector_type
+  !
+  TYPE :: matrix_type
+    !
+    CHARACTER(len=100) :: tagname
+    LOGICAL  :: lwrite = .FALSE.
+    LOGICAL  :: lread  = .FALSE.
+    !
+    INTEGER :: rank
+    INTEGER, DIMENSION(:), ALLOCATABLE :: dims
+    CHARACTER(len=256) :: order
+    LOGICAL :: order_ispresent = .FALSE.
+    !
+    REAL(DP), DIMENSION(:), ALLOCATABLE :: matrix
+    !
+  END TYPE matrix_type
   !
   TYPE :: integerMatrix_type
     !
@@ -634,7 +575,7 @@ MODULE qes_types_module
     LOGICAL :: name_ispresent = .FALSE.
     LOGICAL  :: mass_ispresent = .FALSE.
     REAL(DP) :: mass
-    TYPE(pseudoPath_type) :: pseudo_file
+    CHARACTER(len=256) :: pseudo_file
     LOGICAL  :: starting_magnetization_ispresent = .FALSE.
     REAL(DP) :: starting_magnetization
     LOGICAL  :: spin_teta_ispresent = .FALSE.
@@ -704,10 +645,6 @@ MODULE qes_types_module
     REAL(DP) :: ecutvcut
     LOGICAL  :: localization_threshold_ispresent = .FALSE.
     REAL(DP) :: localization_threshold
-    LOGICAL  :: use_ace_ispresent = .FALSE.
-    LOGICAL :: use_ace
-    LOGICAL  :: nbndproj_ispresent = .FALSE.
-    INTEGER :: nbndproj
     !
   END TYPE hybrid_type
   !
@@ -1554,9 +1491,6 @@ MODULE qes_types_module
     LOGICAL  :: Hubbard_U_ispresent = .FALSE.
     TYPE(HubbardCommon_type), DIMENSION(:), ALLOCATABLE :: Hubbard_U
     INTEGER   :: ndim_Hubbard_U
-    LOGICAL  :: Hubbard_Um_ispresent = .FALSE.
-    TYPE(HubbardM_type), DIMENSION(:), ALLOCATABLE :: Hubbard_Um
-    INTEGER   :: ndim_Hubbard_Um
     LOGICAL  :: Hubbard_J0_ispresent = .FALSE.
     TYPE(HubbardCommon_type), DIMENSION(:), ALLOCATABLE :: Hubbard_J0
     INTEGER   :: ndim_Hubbard_J0
@@ -1578,9 +1512,6 @@ MODULE qes_types_module
     LOGICAL  :: Hubbard_ns_ispresent = .FALSE.
     TYPE(Hubbard_ns_type), DIMENSION(:), ALLOCATABLE :: Hubbard_ns
     INTEGER   :: ndim_Hubbard_ns
-    LOGICAL  :: Hub_m_order_ispresent = .FALSE.
-    TYPE(orderUm_type), DIMENSION(:), ALLOCATABLE :: Hub_m_order
-    INTEGER   :: ndim_Hub_m_order
     LOGICAL  :: U_projection_type_ispresent = .FALSE.
     CHARACTER(len=256) :: U_projection_type
     LOGICAL  :: Hubbard_back_ispresent = .FALSE.

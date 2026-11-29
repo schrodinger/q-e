@@ -1,5 +1,4 @@
   !
-  ! Copyright (C) 2023-2026 EPW-Collaboration
   ! Copyright (C) 2016-2023 EPW-Collaboration
   ! Copyright (C) 2010-2016 Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
   ! Copyright (C) 2007-2009 Jesse Noffsinger, Brad Malone, Feliciano Giustino
@@ -24,7 +23,7 @@
   CONTAINS
     !
     !-----------------------------------------------------------------------
-    SUBROUTINE indabs_main(iqq, iq, totq, first_cycle, iq_restart)
+    SUBROUTINE indabs_main(iq, totq, first_cycle, iq_restart)
     !-----------------------------------------------------------------------
     !!
     !! Main routine for phonon assisted absorption
@@ -42,20 +41,17 @@
                               gtemp, omegap, epsilon2_abs, epsilon2_abs_lorenz, vmef, &
                               nbndfst, nktotf, ef0_fca, partion, &
                               epsilon2_abs_all, epsilon2_abs_lorenz_all, epstf_therm, &
-                              epsilon2_abs_imp, epsilon2_abs_lorenz_imp, eimpf17, startq, lastq
+                              epsilon2_abs_imp, epsilon2_abs_lorenz_imp, eimpf17
     USE ep_constants,  ONLY : kelvin2eV, ryd2mev, one, ryd2ev, two, zero, pi, ci, eps6, czero, &
                               bohr2ang, ang2cm
     USE mp,            ONLY : mp_barrier, mp_sum
     USE mp_world,      ONLY : mpime
-    USE mp_global,     ONLY : inter_pool_comm, my_pool_id, my_image_id
-    USE mp_images,     ONLY : inter_image_comm, nimage
+    USE mp_global,     ONLY : inter_pool_comm
     USE cell_base,     ONLY : omega
     USE io_indabs,     ONLY : indabs_write
     !
     IMPLICIT NONE
     !
-    INTEGER, INTENT(in) :: iqq
-    !! q-point index, counter
     INTEGER, INTENT(in) :: iq
     !! Q-point index
     INTEGER, INTENT(in) :: iq_restart
@@ -89,8 +85,6 @@
     !! Counter on mode
     INTEGER :: nksqtotf
     !! Total number of k+q points
-    INTEGER :: qtot_image
-    !! Total number of qpoints through images
     INTEGER :: iw
     !! Index for frequency
     INTEGER :: mbnd
@@ -165,7 +159,7 @@
     !
     cfac = 16.d0 * pi**2
     !
-    IF (iqq == iq_restart) THEN
+    IF (iq == iq_restart) THEN
       !
       ALLOCATE(omegap(nomega), STAT = ierr)
       IF (ierr /= 0) CALL errore('indabs', 'Error allocating omegap', 1)
@@ -186,7 +180,7 @@
       DO iw = 1, nomega
         omegap(iw) = omegamin + (iw - 1) * omegastep
       ENDDO
-      IF (iq_restart == startq) THEN
+      IF (iq_restart == 1) THEN
         CALL dirabs()
       ENDIF
       WRITE(stdout, '(/5x,a/)') REPEAT('=',67)
@@ -399,21 +393,14 @@
           ENDDO ! ibnd
         ENDDO ! ik
         IF (restart) THEN
-          IF (MOD(iqq, restart_step) == 0 .and. itemp == nstemp) THEN
-            WRITE(stdout, '(5x, a, i10)' ) 'Creation of a restart point at ', iqq
-            CALL mp_barrier(inter_pool_comm)
-            CALL mp_barrier(inter_image_comm)
+          IF (MOD(iq, restart_step) == 0 .and. itemp == nstemp) THEN
+            WRITE(stdout, '(5x, a, i10)' ) 'Creation of a restart point at ', iq
             CALL mp_sum(epsilon2_abs, inter_pool_comm)
             CALL mp_sum(epsilon2_abs_lorenz, inter_pool_comm)
-            CALL mp_sum(epsilon2_abs, inter_image_comm)
-            CALL mp_sum(epsilon2_abs_lorenz, inter_image_comm)
-            qtot_image = totq
-            CALL mp_sum(qtot_image, inter_image_comm)
             CALL mp_barrier(inter_pool_comm)
-            CALL mp_barrier(inter_image_comm)
             epsilon2_abs_all = epsilon2_abs_all + epsilon2_abs
             epsilon2_abs_lorenz_all = epsilon2_abs_lorenz_all + epsilon2_abs_lorenz
-            CALL indabs_write(iqq, qtot_image, epsilon2_abs_all, epsilon2_abs_lorenz_all)
+            CALL indabs_write(iq, totq, epsilon2_abs_all, epsilon2_abs_lorenz_all)
             epsilon2_abs = 0.d0
             epsilon2_abs_lorenz = 0.d0
           ENDIF
@@ -423,29 +410,21 @@
     !
     ! The k points are distributed among pools: here we collect them
     !
-    IF (iq == lastq) THEN
+    IF (iq == nqtotf) THEN
       !
 #if defined(__MPI)
       !
       ! Note that poolgather2 works with the doubled grid (k and k+q)
       !
       CALL mp_barrier(inter_pool_comm)
-      CALL mp_barrier(inter_image_comm) 
       CALL mp_sum(epsilon2_abs, inter_pool_comm)
-      CALL mp_sum(epsilon2_abs, inter_image_comm)
       CALL mp_sum(epsilon2_abs_lorenz, inter_pool_comm)
-      CALL mp_sum(epsilon2_abs_lorenz, inter_image_comm)
-      CALL mp_barrier(inter_image_comm)
       CALL mp_barrier(inter_pool_comm)
-     IF (carrier .and. ii_g) THEN
-        CALL mp_barrier(inter_image_comm)
+      IF (carrier .and. ii_g) THEN
         CALL mp_barrier(inter_pool_comm)
         CALL mp_sum(epsilon2_abs_imp, inter_pool_comm)
         CALL mp_sum(epsilon2_abs_lorenz_imp, inter_pool_comm)
-        CALL mp_sum(epsilon2_abs_imp, inter_image_comm)
-        CALL mp_sum(epsilon2_abs_lorenz_imp, inter_image_comm)
         CALL mp_barrier(inter_pool_comm)
-        CALL mp_barrier(inter_image_comm)
       ENDIF
       !
 #endif
@@ -475,7 +454,7 @@
       !
       ! Output to file
       DO itemp = 1,nstemp
-        IF (my_pool_id == ionode_id) THEN
+        IF (mpime == ionode_id) THEN
           WRITE(c,"(i0)") neta + 1
           WRITE(tp,"(f8.1)") gtemp(itemp) * ryd2ev / kelvin2eV
           format_string = "("//TRIM(c) // "E22.14)"
@@ -544,7 +523,7 @@
                               epsilon2_abs_dir, epsilon2_abs_lorenz_dir, vmef
     USE ep_constants,  ONLY : kelvin2eV, ryd2mev, one, ryd2ev, two, zero, pi, ci, eps6, czero
     USE mp,            ONLY : mp_barrier, mp_sum
-    USE mp_global,     ONLY : inter_pool_comm, my_pool_id
+    USE mp_global,     ONLY : inter_pool_comm
     USE cell_base,     ONLY : omega
     USE mp_world,      ONLY : mpime
     !
@@ -717,7 +696,7 @@
     !Output to file
     !
     DO itemp = 1, nstemp
-      IF (my_pool_id == ionode_id) THEN
+      IF (mpime == ionode_id) THEN
         WRITE(tp,"(f8.1)") gtemp(itemp) * ryd2ev / kelvin2eV
         nameF = 'epsilon2_dirabs_' // trim(adjustl(tp)) // 'K.dat'
         OPEN(UNIT = iudirabs, FILE = nameF)
@@ -863,7 +842,7 @@
     !-----------------------------------------------------------------------
     !
     !-----------------------------------------------------------------------
-    SUBROUTINE fermi_carrier_indabs(itemp, etemp_fca, ef0_fca, ctype, wkf, etf, nbndsub)
+    SUBROUTINE fermi_carrier_indabs(itemp, etemp_fca, ef0_fca, ctype)
     !-----------------------------------------------------------------------
     !! Xiao Zhang: Implemented 03/2021
     !! This is a slightly modified version of subroutine fermicarrier
@@ -875,13 +854,14 @@
     USE kinds,            ONLY : DP
     USE cell_base,        ONLY : omega, alat, at
     USE io_global,        ONLY : stdout
-    USE global_var,       ONLY : nkf, nkqf, evbm, ecbm, spin_fac
+    USE global_var,       ONLY : etf, nkf, wkf, nkqf, evbm, ecbm
     USE ep_constants,     ONLY : ryd2ev, bohr2ang, ang2cm, eps5, kelvin2eV, &
                                  zero, eps80, eps6
     USE noncollin_module, ONLY : noncolin
     USE pwcom,            ONLY : nelec
-    USE input,            ONLY : ncarrier, nstemp, system_2d, assume_metal, &
-                                 ngaussw, isk_dummy, lsda
+    USE input,            ONLY : nbndsub, ncarrier, nstemp, &
+                                 system_2d, assume_metal, ngaussw
+    USE input,            ONLY : isk_dummy
     USE mp,               ONLY : mp_barrier, mp_sum, mp_max, mp_min
     USE mp_global,        ONLY : inter_pool_comm
     !
@@ -889,16 +869,10 @@
     !
     INTEGER, INTENT(in) :: itemp
     !! Temperature index
-    INTEGER, INTENT(in) :: nbndsub
-    !! Number of bands
     INTEGER, INTENT(out) :: ctype
     !! Calculation type: -1 = hole, +1 = electron and 0 = both.
     REAL(KIND = DP), INTENT(in) :: etemp_fca
     !! Temperature in kBT [Ry] unit.
-    REAL(KIND = DP), INTENT(in) :: wkf(nkqf)
-    !! Integration weights
-    REAL(KIND = DP), INTENT(in) :: etf(nbndsub, nkqf)
-    !! Eigenvalues on the fine mesh
     REAL(KIND = DP), INTENT(inout) :: ef0_fca(nstemp)
     !! Fermi level for the temperature itemp
 !    REAL(KIND = DP), INTENT(inout) :: efcb(nstemp)
@@ -974,7 +948,11 @@
       inv_cell = ( 1.0d0 / omega ) * at(3, 3) * alat
     ENDIF
     ! vbm index
-    ivbm = FLOOR(nelec / spin_fac)
+    IF (noncolin) THEN
+      ivbm = FLOOR(nelec / 1.0d0)
+    ELSE
+      ivbm = FLOOR(nelec / 2.0d0)
+    ENDIF
     icbm = ivbm + 1 ! Nb of bands
     !
     ! Initialization value. Should be large enough ...
@@ -1187,9 +1165,10 @@
                                   ryd2mev, meV2invps
     USE constants,         ONLY : electron_si
     USE mp,                ONLY : mp_sum, mp_bcast
-    USE mp_global,         ONLY : inter_pool_comm
+    USE mp_global,         ONLY : world_comm
     USE mp_world,          ONLY : mpime
-    USE parallelism,       ONLY : poolgatherc4, poolgather2, fkbounds
+    USE parallelism,      ONLY : poolgatherc4, poolgather2
+    USE parallelism,       ONLY : fkbounds
     USE symm_base,         ONLY : s
     USE noncollin_module,  ONLY : noncolin
     USE pwcom,             ONLY : ef
@@ -1375,7 +1354,7 @@
       !
       !Sum over all pool to gather results
       !
-      CALL mp_sum(sigma(:, itemp), inter_pool_comm)
+      CALL mp_sum(sigma(:, itemp), world_comm)
       !
       sigma_m(:, :) = zero
       sigma_m(1, 1) = sigma(1, itemp)

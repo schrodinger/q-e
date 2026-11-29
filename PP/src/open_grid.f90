@@ -240,7 +240,7 @@ PROGRAM open_grid
   ENDDO
   DEALLOCATE(yk)
   !
-  CALL environment_end( )
+  CALL environment_end ( 'OPEN_GRID' )
   WRITE( stdout, *  )
   CALL stop_pp
   !

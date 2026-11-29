@@ -2,14 +2,13 @@
 
 include ../../make.inc
 
-VPATH = @srcdir@
-
 # location of needed modules and included files (if any)
 MODFLAGS= $(BASEMOD_FLAGS) \
           $(MOD_FLAG)../../PW/src \
           $(MOD_FLAG)../../dft-d3 \
           $(MOD_FLAG)../../LR_Modules
 PHOBJS = \
+sym_def.o \
 acfdtest.o \
 add_dkmds.o \
 add_for_charges.o \
@@ -18,7 +17,9 @@ add_zstar_ue_us.o \
 addcore.o \
 dynmat_nlcc.o \
 addnlcc_zstar_eu_us.o \
-addusddens_pulay.o \
+addusddens.o \
+addusddens_cond.o \
+addusddense.o \
 addusdynmat.o \
 allocate_part.o \
 allocate_pert.o \
@@ -35,8 +36,10 @@ clean_pw_ph.o \
 clinear.o \
 close_phq.o \
 compute_alphasum.o \
+compute_alphasum_cond.o \
 compute_becalp.o \
 compute_becsum_ph.o \
+compute_becsum_ph_cond.o \
 compute_drhous.o \
 compute_drhous_nc.o \
 compute_dvloc.o \
@@ -49,8 +52,7 @@ d2ionq_disp.o \
 d2nsq_bare.o \
 dnsq_bare.o \
 dnsq_orth.o \
-dnsq_orth_set_irr.o \
-dnsq_store.o \
+dnsq_scf.o \
 davcio_drho.o \
 dfile_autoname.o \
 dfile_star.o \
@@ -115,6 +117,9 @@ print_clock_ph.o \
 prepare_q.o \
 prepare_sym_analysis.o \
 psidspsi.o \
+psymdvscf.o \
+psym_dmag.o \
+psym_dmage.o \
 punch_plot_e.o \
 q_points.o \
 q_points_wannier.o \
@@ -140,11 +145,16 @@ solve_linter.o \
 stop_ph.o \
 summarize.o \
 sym_and_write_zue.o \
+sym_dmag.o \
+sym_dmage.o \
+symdvscf.o \
 symdyn_munu.o \
 symdynph_gq.o \
 symm.o \
 symmorphic_or_nzb.o \
 swfc.o \
+syme_dns.o \
+sym_dns.o \
 sym_dns_wrapper.o \
 transform_int_so.o \
 transform_int_nc.o \
@@ -152,7 +162,6 @@ transform_alphasum_nc.o \
 transform_alphasum_so.o \
 tra_write_matrix.o \
 trntnsc.o \
-write_eigenvectors.o \
 write_epsilon_and_zeu.o \
 write_qplot_data.o \
 write_matrix.o \
@@ -160,8 +169,7 @@ write_modes.o \
 write_rec.o \
 write_hub.o \
 zstar_eu.o \
-zstar_eu_us.o \
-dump_drho.o
+zstar_eu_us.o 
 
 RAMANOBJS =    \
 psyme2.o   \
@@ -182,36 +190,36 @@ raman.o    \
 dhdrhopsi.o\
 set_dvscf.o
 
+PHAUXOBJS = \
+write_eigenvectors.o
+
 LRMODS = ../../LR_Modules/liblrmod.a
 PWOBJS = ../../PW/src/libpw.a ../../KS_Solvers/libks_solvers.a ../../dft-d3/libdftd3qe.a
 QEMODS = $(BASEMODS)
+TLDEPS= phlibs
 
-# see comments in file tldeps for explanations
-TLDEPS=pwlibs lrmods
-include ../../install/tldeps
-
-all : phlibs ph.x dynmat.x matdyn.x q2r.x lambda.x fqha.x q2qstar.x \
+all : tldeps libs-ph ph.x dynmat.x matdyn.x q2r.x lambda.x fqha.x q2qstar.x \
 	alpha2f.x epa.x dvscf_q2r.x postahc.x
 
-phlibs : libph.a
+libs-ph : libph.a libphaux.a
 
 ph.x : phonon.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
 	$(LD) $(LDFLAGS) -o $@ phonon.o libph.a \
 		 $(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/ph.x . )
 
-dynmat.x : dynmat.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
-	$(LD) $(LDFLAGS) -o $@ dynmat.o libph.a \
+dynmat.x : dynmat.o libphaux.a  libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
+	$(LD) $(LDFLAGS) -o $@ dynmat.o libphaux.a libph.a \
 		 $(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
 
-matdyn.x : matdyn.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
-	$(LD) $(LDFLAGS) -o $@ matdyn.o libph.a \
+matdyn.x : matdyn.o libphaux.a libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
+	$(LD) $(LDFLAGS) -o $@ matdyn.o libphaux.a libph.a \
 		 $(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
 
-q2r.x : q2r.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
-	$(LD) $(LDFLAGS) -o $@ q2r.o libph.a \
+q2r.x : q2r.o libphaux.a libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
+	$(LD) $(LDFLAGS) -o $@ q2r.o libphaux.a libph.a \
 		 $(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
 
@@ -236,22 +244,33 @@ epa.x : epa.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
                  $(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
 
-dvscf_q2r.x : dvscf_q2r.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
-	$(LD) $(LDFLAGS) -o $@ dvscf_q2r.o libph.a \
+dvscf_q2r.x : dvscf_q2r.o libphaux.a libph.a $(PWOBJS) $(LRMODS) $(QEMODS)
+	$(LD) $(LDFLAGS) -o $@ dvscf_q2r.o libphaux.a libph.a \
          $(LRMODS) $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
+
+#fqha.o :
+#	$(MPIF90) $(FFLAGS_NOOPT) -c fqha.f90
 
 fqha.x : fqha.o $(PWOBJS) $(QEMODS)
 	$(LD) $(LDFLAGS) -o $@ fqha.o \
                  $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
 
-postahc.x : postahc.o libph.a $(PWOBJS) $(LRMODS) $(QEMODS) $(LIBOBJS)
+postahc.x : postahc.o $(PWOBJS) $(QEMODS)
 	$(LD) $(LDFLAGS) -o $@ postahc.o \
-                 $(LRMODS) $(PWOBJS) $(QEMODS) $(LIBOBJS) $(QELIBS)
+                 $(PWOBJS) $(QEMODS) $(QELIBS)
 	- ( cd ../../bin ; ln -fs ../PHonon/PH/$@ . )
 
+tldeps :
+	if test -n "$(TLDEPS)" ; then \
+	( cd ../.. ; $(MAKE) $(TLDEPS) || exit 1 ) ; fi
+
 libph.a : $(PHOBJS) $(RAMANOBJS) 
+	$(AR) $(ARFLAGS) $@ $?
+	$(RANLIB) $@
+
+libphaux.a : $(PHAUXOBJS)
 	$(AR) $(ARFLAGS) $@ $?
 	$(RANLIB) $@
 
@@ -262,3 +281,4 @@ clean :
 	../../bin/alpha2f.x ../../disp_width.x
 
 include make.depend
+# DO NOT DELETE

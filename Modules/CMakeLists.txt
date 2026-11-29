@@ -2,8 +2,6 @@ set(src_modules
     additional_kpoints.f90 
     atomic_wfc_mod.f90
     autopilot.f90 
-    ions_nose.f90
-    cell_nose.f90
     basic_algebra_routines.f90 
     becmod.f90 
     bfgs_module.f90 
@@ -70,7 +68,6 @@ set(src_modules
     set_para_diag.f90 
     set_signal.f90 
     set_vdw_corr.f90 
-    copy_order_um_from_xml.f90
     setqf.f90 
     timestep.f90
     tsvdw.f90
@@ -179,6 +176,7 @@ set(src_modules
     xml_io_rism.f90
     # subroutines and functions (not modules) previously found in flib
     atom_weight.f90 
+    capital.f90 
     cryst_to_car.f90
     expint.f90 
     generate_k_along_lines.f90 
@@ -188,6 +186,7 @@ set(src_modules
     int_to_char.f90 
     latgen.f90 
     linpack.f90 
+    matches.f90 
     plot_io.f90 
     radial_gradients.f90 
     rgen.f90 
@@ -195,6 +194,7 @@ set(src_modules
     remove_tot_torque.f90
     sort.f90 
     trimcheck.f90 
+    test_input_file.f90 
     date_and_tim.f90 
     volume.f90 
     wgauss.f90 

@@ -1,5 +1,5 @@
 !
-! Copyright (C) 2001-2026 Quantum ESPRESSO group
+! Copyright (C) 2001-2016 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
@@ -16,8 +16,7 @@ subroutine dvqpsi_us (ik, uact, addnlcc, becp1, alphap)
   !! each k-point and for each pattern u. It computes simultaneously all
   !! the bands. It implements Eq. (B29) of PRB 64, 235118 (2001). The
   !! contribution of the local pseudopotential is calculated here, that
-  !! of the nonlocal pseudopotential (both norm-conserving and ultrasoft)
-  !! in \(\texttt{dvqpsi_us_only}\).
+  !! of the nonlocal pseudopotential in \(\texttt{dvqpsi_us_only}\).
   !
   !
   USE kinds,            ONLY : DP
@@ -28,7 +27,6 @@ subroutine dvqpsi_us (ik, uact, addnlcc, becp1, alphap)
   USE fft_interfaces,   ONLY : fwfft, invfft
   USE lsda_mod,         ONLY : lsda, isk, current_spin
   USE noncollin_module, ONLY : npol
-  USE ldaU,             ONLY : lda_plus_u
   USE wvfct,            ONLY : nbnd, npwx
   USE wavefunctions,    ONLY : evc
   USE eqv,              ONLY : dvpsi
@@ -36,8 +34,6 @@ subroutine dvqpsi_us (ik, uact, addnlcc, becp1, alphap)
   USE klist,            ONLY : ngk, igk_k
   USE qpoint,           ONLY : nksq
   USE becmod,           ONLY : bec_type
-  USE gvect,            ONLY : gg
-  USE control_ph,       ONLY : lmultipole
   !
   IMPLICIT NONE
   !
@@ -81,7 +77,7 @@ subroutine dvqpsi_us (ik, uact, addnlcc, becp1, alphap)
   nl_d  = dffts%nl
 #endif
   !
-  call start_clock ('dvqpsi_us')
+  call start_clock_gpu ('dvqpsi_us')
   allocate (dvlocin(dffts%nnr))
   allocate (aux2(dffts%nnr))
   !
@@ -104,24 +100,8 @@ subroutine dvqpsi_us (ik, uact, addnlcc, becp1, alphap)
   !
   ! Compute dV_loc/dtau in real space
   !
-  IF (.NOT. lmultipole) THEN
-     CALL compute_dvloc (uact, .false., dvlocin)
-     if (addnlcc) CALL compute_dvloc_cc(uact, dvlocin)
-  ELSE
-    ! Bring potential in reciprocal space
-    !$acc host_data use_device(dvlocin)
-    CALL fwfft ('Rho', dvlocin, dffts)
-    !$acc end host_data
-    IF (gg(1) < 1d-8) THEN
-      !$acc kernels
-      dvlocin(dffts%nl(1)) = 1d0
-     !$acc end kernels
-    ENDIF
-    ! Bring potential in real space
-   !$acc host_data use_device(dvlocin)
-    CALL invfft ('Rho', dvlocin, dffts)
-   !$acc end host_data
-  ENDIF
+  CALL compute_dvloc (uact, addnlcc, dvlocin)
+  !
   ! Now we compute dV_loc/dtau * psi in real space
   !
   !$acc update device(evc)
@@ -184,13 +164,9 @@ subroutine dvqpsi_us (ik, uact, addnlcc, becp1, alphap)
   !   First a term similar to the KB case.
   !   Then a term due to the change of the D coefficients.
   !
-  IF (.NOT. lmultipole) call dvqpsi_us_only (ik, uact, becp1, alphap)
+  call dvqpsi_us_only (ik, uact, becp1, alphap)
   !
-  ! DFPT+U: add the bare variation of the Hubbard potential
-  !
-  IF (lda_plus_u) CALL dvqhub_barepsi_us(ik, uact)
-  !
-  call stop_clock ('dvqpsi_us')
+  call stop_clock_gpu ('dvqpsi_us')
   !
 #if !defined(__CUDA)
   DEALLOCATE(nl_d)

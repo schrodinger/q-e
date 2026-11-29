@@ -1,4 +1,4 @@
-# Copyright (C) 2001-2026 Quantum ESPRESSO group
+# Copyright (C) 2001-2024 Quantum ESPRESSO group
 #
 # This program is free software; you can redistribute it and/or
 # modify it under the terms of the GNU General Public License
@@ -6,28 +6,16 @@
 # of the License. See the file `License' in the root directory
 # of the present distribution.
 
-AC_INIT(ESPRESSO, 7.6, , espresso)
+AC_INIT(ESPRESSO, 7.4, , espresso)
 
 AC_PREREQ(2.64)
 AC_CONFIG_MACRO_DIR([m4/])
 
-# Needed by AC_CANONICAL_BUILD to find install scripts
-AC_CONFIG_AUX_DIR([install])
-
 # Initialize variables, filling with what comes from the environment...
 X_AC_QE_DEFAULT_ENV()
 
-# source tree
-topdir=`(cd $srcdir && pwd)`
-
-# build tree
-topbuilddir=`pwd`
-
-if test ! $topdir -ef $topbuilddir ; then 
-	echo "out-of-source build"
-else
-	echo "in-source build"
-fi
+# configure for current directory by default
+if test "$topdir" = "" ; then topdir="`pwd`" ; fi
 
 # check system type (no cross-compilation for now)
 AC_CANONICAL_BUILD
@@ -41,14 +29,11 @@ try_dflags=""
 # Add needed include directories
 try_iflags="-I. -I\$(TOPDIR)/include"
 
-# Checking archiver (obsolete? "ar ruv" seems to always work) ...
+# Checking archiver...
 X_AC_QE_AR()
 
-# Checking OpenMP for CPUs...
+# Checking OpenMP...
 X_AC_QE_OPENMP()
-
-# Checking for GPU ...
-X_AC_QE_GPU()
 
 AC_LANG_PUSH(Fortran) 
 AC_FC_SRCEXT(f90) 
@@ -69,11 +54,7 @@ X_AC_QE_CPP()
 X_AC_QE_LD()
 
 # Checking CUDA...
-if test "$with_gpu" = "1"; then
-   X_AC_QE_CUDA()
-elif test "$with_gpu" = "2"; then
-   X_AC_QE_OPENMP_OFFLOAD()
-fi
+X_AC_QE_CUDA()
 
 # Checking F90 rule...
 X_AC_QE_F90RULE()
@@ -96,7 +77,7 @@ ACX_LIBXC()
 # Setting FoX...
 X_AC_QE_FOX()
 
-# Checking for IBM MASS library (obsolete?) ...
+# Checking for IBM MASS library...
 X_AC_QE_MASS()
 
 # check for MPI library...
@@ -123,7 +104,7 @@ X_AC_QE_SIGNAL()
 # Checking STATUS...
 X_AC_QE_STATUS()
 
-# Checking for ranlib (obsolete/useless?)...
+# Checking for ranlib...
 X_AC_QE_RANLIB()
 
 # Checking wget or curl...
@@ -132,15 +113,14 @@ X_AC_QE_WGET()
 # set up git
 X_AC_QE_GIT()
 
-# Show dflags before adding $(MANUAL_DFLAGS) and adapt to XLF (obsolete?)
+# Show dflags before adding $(MANUAL_DFLAGS) and adapt to XLF (if needed)
 if test "$dflags" = "" ; then dflags="$try_dflags" ; fi
 echo setting DFLAGS... $try_dflags
 
-# xlf compilers (AIX and powerpc: obsolete?) want comma-separated -D directives 
+# xlf compilers (AIX and powerpc) want comma-separated -D directives
 X_AC_QE_AIX_DFLAGS()
 
-# prepend input $IFLAGS to what configure has found
-iflags="$iflags $try_iflags" 
+if test "$iflags" = "" ; then iflags="$try_iflags" ; fi
 echo setting IFLAGS... $iflags
 
 # export additional settings to generated files
@@ -149,24 +129,16 @@ AC_SUBST(fdflags)
 AC_SUBST(iflags)
 AC_SUBST(ld_libs)
 AC_SUBST(topdir)
-AC_SUBST(topbuilddir)
 AC_SUBST(extlib_flags)
 
-# Generate the Makefile tree in the build directory 
-# (ie where configure is called from) 
+AC_CONFIG_FILES([include/configure.h:include/configure.h.in])
 
-if test ! $topdir -ef $topbuilddir ; then
-   X_AC_QE_MAKE_TREE()
-fi
-AC_CONFIG_FILES([make.inc:install/make.inc.in])
-AC_CONFIG_FILES([configure.msg:install/configure.msg.in])
-AC_CONFIG_FILES([install/make_wannier90.inc])
+AC_CONFIG_FILES(make.inc)
+AC_CONFIG_FILES(configure.msg)
+AC_CONFIG_FILES(install/make_wannier90.inc)
+
 
 AC_OUTPUT
-
-# generation of make.depend files - to be called after directories
-# have been created in X_AC_QE_MAKE_TREE + AC_OUTPUT
-X_AC_QE_MAKEDEPS()
 
 # final messages
 sed '/@delete@/d' configure.msg

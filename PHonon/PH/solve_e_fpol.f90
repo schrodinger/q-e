@@ -37,6 +37,9 @@ subroutine solve_e_fpol( iw )
   USE wvfct,                 ONLY : npwx, nbnd, g2kin, et
   USE uspp,                  ONLY : okvan, vkb
   USE uspp_param,            ONLY : nhm
+  USE control_ph,            ONLY : nmix_ph, tr2_ph, alpha_mix, convt, &
+                                    niter_ph, &
+                                    rec_code, flmixdpot
   USE output,                ONLY : fildrho
   USE qpoint,                ONLY : nksq
   USE units_ph,              ONLY : iudrho, lrdrho
@@ -46,11 +49,9 @@ subroutine solve_e_fpol( iw )
   USE mp,                    ONLY : mp_sum
 
   USE eqv,                   ONLY : dpsi, dvpsi
-  USE control_lr,            ONLY : nbnd_occ, lgamma, nmix_ph, tr2_ph, alpha_mix, convt, &
-                                    niter_ph, flmixdpot, rec_code
+  USE control_lr,            ONLY : nbnd_occ, lgamma
   USE dv_of_drho_lr
   USE uspp_init,        ONLY : init_us_2
-  USE incdrhoscf_mod,   ONLY : incdrhoscf
 
   implicit none
   
@@ -168,10 +169,7 @@ subroutine solve_e_fpol( iw )
         !
         ! read unperturbed wavefunctions psi_k in G_space, for all bands
         !
-        if (nksq.gt.1) then 
-           call get_buffer(evc, lrwfc, iuwfc, ik)
-           !$acc update device(evc)
-        endif
+        if (nksq.gt.1) call get_buffer(evc, lrwfc, iuwfc, ik)
         !
         ! compute beta functions and kinetic energy for k-point ik
         ! needed by h_psi, called by cch_psi_all, called by gmressolve_all
@@ -292,7 +290,7 @@ subroutine solve_e_fpol( iw )
            !
            ! calculates dvscf, sum over k => dvscf_q_ipert
            !
-           call incdrhoscf (dvscfout(:,current_spin,ipol), wk(ik), &
+           call incdrhoscf (dvscfout(1,current_spin,ipol), wk(ik), &
                             ik, dbecsum(1,1,current_spin,ipol), dpsi)
         enddo   ! on polarizations
      enddo      ! on k points
@@ -311,13 +309,13 @@ subroutine solve_e_fpol( iw )
         enddo
      endif
 
-     call lr_addusddens (3, dbecsum, dvscfout)
+     call addusddense (dvscfout, dbecsum)
      !
      !   dvscfout contains the (unsymmetrized) linear charge response
      !   for the three polarizations - symmetrize it
      !
      call mp_sum ( dvscfout, inter_pool_comm )
-     call psymdvscf(dvscfout, dfftp)
+     call psymdvscf(dvscfout)
      !
      !   save the symmetrized linear charge response to file
      !   calculate the corresponding linear potential response

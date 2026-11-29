@@ -1,32 +1,20 @@
-# Copyright (C) 2001-2025 Quantum ESPRESSO Foundation
+# Copyright (C) 2001-2020 Quantum ESPRESSO Foundation
 
 AC_DEFUN([X_AC_QE_BLAS], [
 
 have_blas=0
 
 # Flags for machine-specific libraries
-have_aocl=0
+have_acml=0
 have_atlas=0
 have_essl=0
 have_mkl=0
-have_armpl=0
-have_nvpl=0
+have_armpl=0 
 
 if test "$blas_libs" != ""
 then
     echo setting BLAS from \$BLAS_LIBS with no check ...  $blas_libs
     have_blas=1
-elif test "$NVPLROOT" != ""; then
-    # NVPLROOT explicitly set on aarch64: assume NVPL without testing
-    # (link-time probes fail due to unresolved OpenMP/runtime deps)
-    if test "$use_openmp" -eq 0; then
-        blas_libs="-L$NVPLROOT/lib -lnvpl_blas_lp64_seq -lnvpl_lapack_lp64_seq"
-    else
-        blas_libs="-L$NVPLROOT/lib -lnvpl_blas_lp64_gomp -lnvpl_lapack_lp64_gomp"
-    fi
-    have_blas=1
-    have_nvpl=1
-    echo setting BLAS/LAPACK from NVPLROOT ... $blas_libs
 else
     # check directories in LD_LIBRARY_PATH too
     # (maybe they are already searched by default: useless?)
@@ -36,15 +24,6 @@ else
 
     # search for architecture-specific libraries
     
-    *:flang )
-	    #
-            # AOCC: assume -lblis -lflame without testing 
-	    #
-            unset ac_cv_search_dgemm # clear cached value
-            blas_libs="-lblis -lflame"
-            have_blas=1
-            have_aocl=1
-            ;;
     x86_64:* | mac686:* )
             #
             # search for MKL in directory $MKL_ROOT
@@ -89,7 +68,7 @@ else
                     AS_VERSION_COMPARE([$pgf_version], [19.1], [ ompimp="pgi" ], [ ompimp="intel" ], [ ompimp="intel" ] )
       		    mkl_lib="mkl_${ompimp}_lp64"
       		    mkl_omp="mkl_${ompimp}_thread"
-     I 		    add_mkl_flag="-pgf90libs"
+      		    add_mkl_flag="-pgf90libs"
 	       ;;
 	    esac
             try_libdirs="$libdirs $MKLROOT/lib/intel64 $ld_library_path"
@@ -249,11 +228,42 @@ else
                     fi
                     if test "$ac_cv_search_dgemm" != "no"
                     then break ; fi
-          done
+          done       
           ;;
 
     # obsolescent or obsolete architectures
     
+    crayxt*:* )
+            # check for acml - OBSOLETE?
+            try_libdirs="$ld_library_path $libdirs"
+            for dir in none $try_libdirs
+            do
+                    unset ac_cv_search_dgemm # clear cached value
+                    if test "$dir" = "none"
+                    then
+                            try_loption=
+                    else
+                            echo $ECHO_N "in $dir: " $ECHO_C
+                            try_loption="-L$dir"
+                    fi
+
+                    FFLAGS="$test_fflags"
+                    LDFLAGS="$test_ldflags $try_loption"
+                    LIBS=""
+
+                    if test "$use_openmp" -eq 0; then
+                            AC_SEARCH_LIBS(dgemm, acml, have_blas=1 have_lapack=1
+                                have_acml=1 blas_libs="$try_loption $LIBS")
+                    else
+                            AC_SEARCH_LIBS(dgemm, acml_mp, have_blas=1 have_lapack=1
+                                have_acml=1 blas_libs="$try_loption $LIBS")
+                    fi
+
+                    if test "$ac_cv_search_dgemm" != "no"
+                    then break ; fi
+            done
+            ;;
+
     necsx:* )
             #sx5-nec or sx6-nec or sx8-nec: check in (/SX)/usr/lib
             #sx8-nec-idris: check in /SX/opt/mathkeisan/inst/lib0
@@ -348,7 +358,7 @@ fi
 
 if test "$have_blas" -eq 0  ; then
     # No blas library found: use internal one (in lapack)
-    blas_libs="\$(BUILDDIR)/external/lapack/libblas.a"
+    blas_libs="\$(TOPDIR)/external/lapack/libblas.a"
 else
     echo setting BLAS_LIBS... $blas_libs
 fi

@@ -8,7 +8,7 @@
 
   iverbosity  = 0
   etf_mem     = 0
-  eps_acoustic= 5.0
+  epw_memdist = .true.
 
   use_ws = .false.
   lpolar = .true.
@@ -17,6 +17,7 @@
   nbndsub     =  4
 
   lwfpt = .true.
+  ahc_nbnd = 4
   ahc_win_max = 100.0
   ahc_win_min = -100.0
 

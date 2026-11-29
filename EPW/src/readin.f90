@@ -1,5 +1,4 @@
   !
-  ! Copyright (C) 2023-2026 EPW-Collaboration
   ! Copyright (C) 2016-2023 EPW-Collaboration
   ! Copyright (C) 2010-2016 Samuel Ponce', Roxana Margine, Carla Verdi, Feliciano Giustino
   ! Copyright (C) 2007-2009 Jesse Noffsinger, Brad Malone, Feliciano Giustino
@@ -26,7 +25,7 @@
   USE mp,            ONLY : mp_bcast
   USE wvfct,         ONLY : nbnd, et
   USE klist,         ONLY : nks, xk, nkstot
-  USE lsda_mod,      ONLY : isk
+  USE lsda_mod,      ONLY : lsda, isk
   USE fixed_occ,     ONLY : tfixed_occ
   USE qpoint,        ONLY : xq
   USE output,        ONLY : fildvscf, fildrho
@@ -38,7 +37,7 @@
                             vme, degaussw, epexst, epwwrite, epbread, phonselfen, nqc2,&
                             elecselfen, a2f, plselfen, specfun_pl, nest_fn, filukk,    &
                             rand_nk, rand_k, rand_nq, rand_q, nkc1, nkc2, nkc3, nqc1,  &
-                            nqc3, nkf1, nkf2, nkf3, nqf1, nqf2, nqf3, eps_acoustic, nw,&
+                            nqc3, nkf1, nkf2, nkf3, nqf1, nqf2, nqf3, eps_acoustic, nw, &
                             wmax, wmin, mp_mesh_q, mp_mesh_k, filqf, filkf, nswi, nc,  &
                             delta_qsmear, degaussq, band_plot, ephwrite, nstemp,       &
                             broyden_beta, conv_thr_raxis, temps, tempsmin, tempsmax,   &
@@ -64,10 +63,9 @@
                             epw_tr, epw_nosym, epw_noinv, epw_crysym, mob_maxfreq,     &
                             bfieldx, bfieldy, bfieldz, ii_eda, ii_partion,             &
                             ii_g, ii_charge, ii_n, ii_scattering, ii_only, ii_lscreen, &
-                            gb_scattering, gb_only, gb_size, gap_energy,               &
+                            gb_scattering, gb_only, gb_size,                           &
                             lwfpt, compute_dmat, ahc_nbnd, ahc_nbndskip,               &
-                            ahc_win_min, ahc_win_max, ahc_rest_fan_broadening,        &
-                            mob_nfreq, plrn, restart_plrn,                             &
+                            ahc_win_min, ahc_win_max, mob_nfreq, plrn, restart_plrn,   &
                             conv_thr_plrn, end_band_plrn, init_sigma_plrn,             &
                             cal_psir_plrn, start_band_plrn,  type_plrn, nstate_plrn,   &
                             interp_Ank_plrn, interp_Bqu_plrn, init_k0_plrn,            &
@@ -77,12 +75,11 @@
                             seed_plrn, ethrdg_plrn, time_rev_A_plrn, nhblock_plrn,     &
                             beta_plrn, Mmn_plrn, recal_Mmn_plrn, r0_plrn, debug_plrn,  &
                             time_rev_U_plrn,  g_start_band_plrn, g_end_band_plrn,      &
-                            g_start_energy_plrn, g_end_energy_plrn, g_scale_plrn, lrot,&
+                            g_start_energy_plrn, g_end_energy_plrn, lrot,              &
                             model_vertex_plrn, model_enband_plrn, model_phfreq_plrn,   &
                             kappa_plrn, omega_LO_plrn, m_eff_plrn, step_wf_grid_plrn,  &
                             g_power_order_plrn, g_tol_plrn, io_lvl_plrn,               &
                             scell_mat_plrn, scell_mat, init_ntau_plrn, nethrdg_plrn,   &
-                            cal_acous_plrn, acoustic_plrn, dtau_max_plrn,              &
                             adapt_ethrdg_plrn, init_ethrdg_plrn, gridsamp, griddens,   &
                             tc_linear, tc_linear_solver, fbw, dos_del, muchem,         &
                             filirobj, eps_cut_ir, icoulomb, emax_coulomb, emin_coulomb,&
@@ -90,49 +87,31 @@
                             len_mesh, meshnum, wf_quasi, do_CHBB, nq_init, a_gap0,     &
                             start_mesh, DW, loptabs, mode_res, QD_min, QD_bin,         &
                             david_ndim_plrn, elecselfen_type, calc_nelec_wann,         &
-                            exciton, nbndc_explrn, nbndv_explrn, negnv_explrn, explrn, &
-                            plot_explrn_e, plot_explrn_h, only_c_explrn, only_v_explrn,&
-                            step_k1_explrn, step_k2_explrn, step_k3_explrn,            &
-                            only_pos_modes_explrn, a2f_iso,                            &
-                            lopt_w2b, epw_memdist, lfast_kmesh, ltrans_crta, sr_crta,  &
-                            dos_tetra, fd, xk_all, xk_loc, xk_cryst, isk_all, isk_loc, &
-                            et_all, et_loc, do_tdbe, dt_tdbe, nt_tdbe, twrite_tdbe,    &
-                            temp_el_tdbe, temp_ph_tdbe, init_type_tdbe,                &
-                            ef_v_tdbe, carr_dyn_tdbe, dg_tdbe, nkf1d, nkf2d, nkf3d,    &
-                            nqf1d, nqf2d, nqf3d, dph_tdbe, restart_tdbe, phph_tdbe,    &
-                            solver_tdbe, phwmin_tdbe, ephmat_dir, lscreen_tdbe,        &
-                            ef_c_tdbe, init_sigma_tdbe, prtvkk, prteigdiff,            &
-                            plot_psir_plrn, lsign_psir_plrn, eigen_solver_plrn,        &
-                            istate_relax_plrn, eval_hplrn, eval_eplrn,                 &
-                            lsda, interpolate, prtuf
-  USE global_var,    ONLY : elph, num_wannier_plot, wanplotlist, gtemp, qrpl, nk_loc,  &
-                            nkpts, ldfptu
-  USE ep_constants,  ONLY : ryd2mev, ryd2ev, ev2cmm1, kelvin2eV, zero, eps20, ang2m,   &
-                            one, bohr2nm, ry2thz_sr, eps6, bohr2ang, hbarJ
+                            lopt_w2b, epw_memdist, lfast_kmesh
+  USE input,         ONLY : xk_all, xk_loc, xk_cryst, isk_all, isk_loc, et_all, et_loc
+  USE global_var,    ONLY : elph, num_wannier_plot, wanplotlist, gtemp, qrpl
+  USE ep_constants,  ONLY : ryd2mev, ryd2ev, ev2cmm1, kelvin2eV, zero, eps20, ang2m, one, bohr2nm
   USE constants,     ONLY : electron_si, AMU_RY, eps16
   USE io_files,      ONLY : tmp_dir, prefix
   USE control_flags, ONLY : iverbosity, modenum, gamma_only
   USE ions_base,     ONLY : amass
   USE mp_world,      ONLY : world_comm, nproc
   USE partial,       ONLY : atomo, nat_todo
-  USE mp_pools,      ONLY : my_pool_id, me_pool, npool, kunit
+  USE mp_pools,      ONLY : my_pool_id, me_pool, npool
   USE mp_images,     ONLY : nimage
   USE io_global,     ONLY : meta_ionode, meta_ionode_id, qestdin, stdout
   USE io_var,        ONLY : iunkf, iunqf
   USE paw_variables, ONLY : okpaw
   USE io,            ONLY : param_get_range_vector
-  USE noncollin_module,      ONLY : noncolin, domag
+  USE noncollin_module, ONLY : noncolin
   USE open_close_input_file, ONLY : open_input_file, close_input_file
-  USE check_stop,    ONLY : max_seconds
-  USE mp,            ONLY : mp_sum
-  USE ldaU,          ONLY : lda_plus_u, lda_plus_u_kind
-  USE io_ahc,        ONLY : read_ahc_info
-  USE upf_utils,     ONLY : imatches
   !
   IMPLICIT NONE
   !
   LOGICAL :: exst
   !! Find if a file exists.
+  LOGICAL, EXTERNAL :: imatches
+  !! Does the title match
   CHARACTER(LEN = 256) :: outdir
   !! Output directory
   CHARACTER(LEN = 512) :: line
@@ -165,12 +144,6 @@
   !! temp vars for saving kgrid info
   INTEGER :: ierr
   !! Error status
-  INTEGER :: kshift
-  !! k point list shift due to extra spin channels
-  INTEGER :: rest
-  !! remaining k points distributed on npool cores
-  INTEGER :: nbase
-  !! pool specific shift of k points
   REAL(kind = DP) :: b_abs
   !! Absolute magnetic field
   !
@@ -203,7 +176,7 @@
        mob_maxfreq, mob_nfreq, lrot, lwfpt, shortrange,                        &
        ii_g, ii_charge, ii_n, ii_scattering, ii_only, ii_lscreen, ii_eda,      &
        ii_partion, plrn, restart_plrn, conv_thr_plrn, end_band_plrn,           &
-       gb_scattering, gb_only, gb_size, gap_energy,                            &
+       gb_scattering, gb_only, gb_size,                                        &
        cal_psir_plrn, start_band_plrn,  type_plrn, nstate_plrn,                &
        interp_Ank_plrn, interp_Bqu_plrn, init_sigma_plrn, init_k0_plrn,        &
        full_diagon_plrn, mixing_Plrn, init_plrn, niter_plrn,                   &
@@ -211,34 +184,20 @@
        pdos_sigma_plrn, pdos_max_plrn, pdos_min_plrn,                          &
        seed_plrn, ethrdg_plrn, time_rev_A_plrn, nhblock_plrn,                  &
        beta_plrn, Mmn_plrn, recal_Mmn_plrn, r0_plrn, debug_plrn,               &
-       time_rev_U_plrn,  g_start_band_plrn, g_end_band_plrn, g_scale_plrn,     &
+       time_rev_U_plrn,  g_start_band_plrn, g_end_band_plrn,                   &
        g_start_energy_plrn, g_end_energy_plrn,                                 &
        model_vertex_plrn, model_enband_plrn, model_phfreq_plrn,                &
        kappa_plrn, omega_LO_plrn, m_eff_plrn, step_wf_grid_plrn,               &
-       g_power_order_plrn, g_tol_plrn, io_lvl_plrn, cal_acous_plrn,            &
-       scell_mat_plrn, scell_mat, init_ntau_plrn, acoustic_plrn,dtau_max_plrn, &
+       g_power_order_plrn, g_tol_plrn, io_lvl_plrn,                            &
+       scell_mat_plrn, scell_mat, init_ntau_plrn,                              &
        adapt_ethrdg_plrn, init_ethrdg_plrn, nethrdg_plrn, david_ndim_plrn,     &
        tc_linear, tc_linear_solver, gridsamp, griddens, fbw, dos_del, muchem,  &
        filirobj, eps_cut_ir, icoulomb, emax_coulomb, emin_coulomb,             &
        filnscf_coul, positive_matsu,                                           &
        loptabs, len_mesh, meshnum, wf_quasi, nq_init, start_mesh, DW,          &
        mode_res, QD_min, QD_bin, do_CHBB, lwfpt, compute_dmat, ahc_nbnd,       &
-       ahc_nbndskip, ahc_win_min, ahc_win_max, ahc_rest_fan_broadening,        &
-       a_gap0, elecselfen_type,                                                &
-       exciton, nbndc_explrn, nbndv_explrn, negnv_explrn, explrn,              &
-       plot_explrn_e, plot_explrn_h, only_c_explrn, only_v_explrn,             &
-       step_k1_explrn, step_k2_explrn, step_k3_explrn, only_pos_modes_explrn,  &
-       calc_nelec_wann, lopt_w2b, epw_memdist, lfast_kmesh, dos_tetra, fd,     &
-       a2f_iso, max_seconds,  ltrans_crta, sr_crta, lsda, interpolate,         &
-       eval_hplrn, eval_eplrn,                                                 &
-       !Added for calculating time-dependent Boltzmann transport Equation
-       do_tdbe, dt_tdbe, nt_tdbe, twrite_tdbe, temp_el_tdbe, temp_ph_tdbe,     &
-       init_type_tdbe, init_sigma_tdbe, ef_c_tdbe, ef_v_tdbe,                  &
-       carr_dyn_tdbe, dg_tdbe, nkf1d, nkf2d, nkf3d, nqf1d,                     &
-       nqf2d, nqf3d, dph_tdbe, restart_tdbe, phph_tdbe,                        &
-       solver_tdbe, phwmin_tdbe, ephmat_dir, lscreen_tdbe, prtvkk, prteigdiff, &
-       plot_psir_plrn, lsign_psir_plrn, eigen_solver_plrn, istate_relax_plrn,  &
-       prtuf
+       ahc_nbndskip, ahc_win_min, ahc_win_max, a_gap0, elecselfen_type,        &
+       calc_nelec_wann, lopt_w2b, epw_memdist
   ! --------------------------------------------------------------------------------
   !
   ! amass    : atomic masses
@@ -304,8 +263,6 @@
   ! Added by Roxana Margine
   ! ephwrite    : if .TRUE. write el-phonon matrix elements on the fine mesh to file
   ! eps_acoustic: min phonon frequency for e-p and a2f calculations (units of cm-1)
-  ! acoustic_plrn: max phonon frequency for polaron dtau (units of cm-1)
-  ! dtau_max_plrn: max dtau for polaron displacements allowed in a physical solution (units of alat)
   ! band_plot   : if .TRUE. write files to plot band structure and phonon dispersion
   ! fermi_plot  : if .TRUE. write files to plot Fermi surface
   ! degaussq    : smearing for sum over q in e-ph coupling (units of meV)
@@ -342,8 +299,7 @@
   ! fila2f       : input file with eliashberg spectral function
   ! max_memlt    : maximum memory that can be allocated per pool
   ! efermi_read  : if. true. read from input file
-  ! fermi_energy : fermi energy read from input file (units of eV)
-  ! gap_energy   : Energy within the gap for semiconductors (units of eV). Used when both conduction and valenced are wannierized
+  ! fermi_energy : fermi eneergy read from input file (units of eV)
   ! wmin_specfun : min frequency in electron spectral function due to e-p interaction (units of eV)
   ! wmax_specfun : max frequency in electron spectral function due to e-p interaction (units of eV)
   ! nw_specfun   : nr. of bins for frequency in electron spectral function due to e-p interaction
@@ -352,7 +308,7 @@
   ! Added by Samad Hajinazar
   ! tc_linear        : if .TRUE. linearized Eliashberg eqn. for Tc will be solved
   ! tc_linear_solver : Algorithm to solve eigenvalue problem for Tc (default='power', 'lapack')
-  ! gridsamp         : Type of the Matsubara freq. sampling
+  ! gridsamp         : Type of the Matsubara freq. sampling 
   !                    (-1= read from file; 0= uniform; 1= sparse; 2= sparse-ir, 3= uniform (FFT))
   ! griddens         : Measure of sparsity of the grid (default=1.d0, larger values give denser mesh)
   ! fbw              : if .TRUE. full-bandwidth calculations will be performed
@@ -364,17 +320,14 @@
   !                    a_gap0 = negative, step function will be used.
   !                    a_gap0 = 0.0, we will use an initial guess with no frequency-dependence.
   !                    a_gap0 > eps8, we will use the Lorentzian: f(iw) = gap0 / (1 + a_gap0 * (iw / wsphmax)**2).
-  ! positive_matsu   : If true, the domain of Matsubara frequency is limited to positive. (default=true)
+  ! positive_matsu   : If true, the domain of Matsubara frequency is limited to positive. (default=true) 
   ! eps_cut_ir       : This is a threshold to ignore negligibly small IR coefficients (default=1d-5).
-  !                    If eps_cut_ir is zero or negative, all coefficients are used in iterative calculations.
+  !                    If eps_cut_ir is zero or negative, all coefficients are used in iterative calculations.             
   ! filirobj         : input file with the objects of IR-basis
   ! icoulomb         : this tag specifies how to calculate the Coulomb contribution to the Eliashberg eqs.
   ! emax_coulomb     : Only the bands lower than "emax_coulomb + efermi" are considered
   ! emin_coulomb     : Only the bands upper than "emin_coulomb + efermi" are considered
   ! filnscf_coul     : input file with electronic eigenvalues for Coulomb contribution
-  !
-  ! Added by Shashi Mishra
-  ! a2f_iso         : if .TRUE. isotropic a2f is calculated on the fly without storing g2 to file
   !
   ! Added by Carla Verdi & Samuel Pon\'e
   ! lpolar     : if .TRUE. enable the correct Wannier interpolation in the case of polar material.
@@ -414,9 +367,6 @@
   ! shortrange      : if .TRUE. computes the short-range part of the el-ph (can
   !                   only be used with lpolar = .TRUE. )
   ! prtgkk          : Print the vertex |g| [meV]. This generates huge outputs.
-  ! prtuf           : Print the phonon eigenmodes.
-  ! prtvkk          : Print the volecity matrix elements VME in fine grid
-  ! prteigdiff      : Print the eigenvalues and their differences
   ! etf_mem         : if 0 no optimization, if 1 less memory is used for the fine grid interpolation
   !                   When etf_mem == 2, an additional loop is done on mode for the fine grid interpolation
   !                   part. This reduces the memory further by a factor "nmodes". [This is now depreciated]
@@ -439,14 +389,9 @@
   !                   following PRL 130, 166301 (2023) and requires the presence of a "quadrupole.fmt" file.
   !                   if 'dipole_sh' then the long-range terms include dipoles following [PRB 105, 115414 (2022)]
   !
-  ! Added by Zhe Liu
+  ! Addad by Zhe Liu
   ! calc_nelec_wann : compute number of electrons in wannierized band
-  !
-  ! Added by S. Mishra
-  ! dos_tetra       : if .TRUE. compute density of states using tetrahedron method
-  ! fd              : if .TRUE. , IFC came from finite displacement calculation like ZG method
-  !                   This tag is needed when we use 3x3x3 or 4x4x4 supercell calculation using ZG method
-  !                   to get the IFCs.
+  ! epw_memdist     : distributed storage of epmatwp in MPI processes, only works with etf_mem = 0
   !
   ! Added by Manos Kioupakis
   ! omegamin        : Photon energy minimum
@@ -472,18 +417,6 @@
   !     : Note: Before v5.4, vme = .FALSE. was the velocity in the local approximation as <\psi_mk|p|\psi_nk>
   !             Before v5.4, vme = .TRUE. was = to 'wannier'
   !
-  ! Added by S. Tiwari
-  ! loptabs : enable quasi-degenerate many-body perturbation theory for optical
-  ! absorption (QDPT)
-  ! len_mesh : number of mesh-grids for QDPT
-  ! start_mesh : starting mesh for QDPT
-  ! meshnum : last grid for QDPT 
-  ! QD_bin : size of QDPT bin
-  ! QD_min : minima for starting QDPT
-  ! wf_quasi : write QD many-body wafefunctions
-  ! do_CHBB : perform CHBB calculations with QDPT expressions
-  ! DW : add the seond order perturbative term in QDPT
-  !
   ! Added by Jae-Mo Lihm for Wannier function perturbation theory
   ! lwfpt : enable Wannier function perturbation theory calculations
   ! compute_dmat: compute dmat, the overlap matrix between psi(Sk) and S*psi(k)
@@ -497,17 +430,12 @@
   !     for more information.
   !     If 'nonadiabatic' then computes the non-adiabatic electron self-energy (default).
   ! lopt_w2b : if .TRUE. use optimized version of Wannier-to-Bloch Fourier transformation
-  ! ZD TODO: add comments for newly added variables
-  !
-  ! Added by Alvaro Adrian Carrasco Alvarez for LSDA calculations
-  ! lsda : It can take three values 'none' for NM or noncollinear case, 'up' and 'down' for collinear LSDA case
-  ! interpolate : if .TRUE. interpolate electron phonon matrix elements on the fine mesh by default .TRUE.
-  !               important to set it correctly in the LSDA case
   !
   IF ( npool * nimage /= nproc ) THEN
     CALL errore("readin", "Number of processes must be equal to product "//&
                 "of number of pools and"//new_line('n')//"     number of "//&
-                "images"//new_line('n')//" ", 1)
+                "images"//new_line('n')//"     Image parallelization can be used "//&
+                "only in calculations on coarse grid.", 1)
   END IF
   !
   nk1tmp = 0
@@ -541,344 +469,286 @@
   ENDIF
   !
   ! Set default values for variables in namelist
-  amass(:)               = 0.d0
-  iverbosity             = 0
-  elph                   = .FALSE.
-  elecselfen             = .FALSE.
-  phonselfen             = .FALSE.
-  plselfen               = .FALSE.
-  specfun_el             = .FALSE.
-  specfun_ph             = .FALSE.
-  specfun_pl             = .FALSE.
-  epbread                = .FALSE.
-  epbwrite               = .FALSE.
-  epwread                = .FALSE.
-  epwwrite               = .TRUE.
-  restart                = .FALSE.
-  restart_step           = 100
-  wannierize             = .FALSE.
-  write_wfn              = .FALSE.
-  kmaps                  = .FALSE.
-  nest_fn                = .FALSE.
-  wepexst                = .FALSE.
-  epexst                 = .FALSE.
-  eig_read               = .FALSE.
-  dis_win_max            = 9999.d0
-  dis_win_min            = -9999.d0
-  dis_froz_max           = 9999.d0
-  dis_froz_min           = -9999.d0
-  num_iter               = 200
-  proj(:)                = ''
-  auto_projections       = .FALSE.
-  scdm_proj              = .FALSE.
-  scdm_entanglement      = 'isolated'
-  scdm_mu                = 0.d0
-  scdm_sigma             = 1.d0
-  bands_skipped          = ''
-  wdata(:)               = ''
-  iprint                 = 2
-  wannier_plot           = .FALSE.
-  wannier_plot_scale     = 1.0d0
-  wannier_plot_radius    = 3.5d0
-  wannier_plot_supercell = (/5, 5, 5/)
-  wannier_plot_list      = ''
-  reduce_unk             = .FALSE.
-  wmin                   = 0.d0
-  wmax                   = 0.3d0
-  eps_acoustic           = 0.1d0 ! cm-1
-  ! SP - the default of eps_acoustic was changed from 5 cm-1 to 0.1 cm-1 (05/2025)
-  acoustic_plrn          = 100.d0 ! cm-1
-  dtau_max_plrn          = 0.5d0 ! alat
-  nw                     = 10
-  fsthick                = 1.d10 ! eV
-  degaussw               = 0.025d0 ! eV
-  a2f                    = .FALSE.
-  etf_mem                = 1
-  ngaussw                = 1
-  outdir                 = '.'
-  dvscf_dir              = '.'
-  prefix                 = 'pwscf'
-  filqf                  = ' '
-  restart_filq           = ' '
-  filkf                  = ' '
-  fildrho                = ' '
-  fildvscf               = ' '
-  filukk                 = ' '
-  rand_q                 = .FALSE.
-  delta_approx           = .FALSE.
-  rand_nq                = 1
-  rand_k                 = .FALSE.
-  rand_nk                = 1
-  nq1                    = 0
-  nq2                    = 0
-  nq3                    = 0
-  nk1                    = 0
-  nk2                    = 0
-  nk3                    = 0
-  nqf1                   = 0
-  nqf2                   = 0
-  nqf3                   = 0
-  nkf1                   = 0
-  nkf2                   = 0
-  nkf3                   = 0
-  mp_mesh_k              = .FALSE.
-  mp_mesh_q              = .FALSE.
-  nbndsub                = 0
-  nsmear                 = 1
-  delta_smear            = 0.01d0 ! eV
-  modenum                = 0 ! Was -1 previously and read from Modules/input_parameters.f90
-                             ! INTEGER :: modenum = 0. In QE 5, modenum variable does not exist
-                             ! anymore. Change the default EPW value to match the previous QE one.
-  vme                    = 'wannier' ! Note: Was .FALSE. by default until EPW v5.1 and then .TRUE. until EPW v5.4
-  elecselfen_type        = 'nonadiabatic'
-  eval_hplrn             = 0.0d0 ! eV
-  eval_eplrn             = 0.0d0 ! eV
-  ephwrite               = .FALSE.
-  band_plot              = .FALSE.
-  fermi_plot             = .FALSE.
-  nqsmear                = 10
-  nqstep                 = 500
-  delta_qsmear           = 0.05d0 ! meV
-  degaussq               = 0.05d0 ! meV
-  lreal                  = .FALSE.
-  limag                  = .FALSE.
-  lpade                  = .FALSE.
-  lacon                  = .FALSE.
-  liso                   = .FALSE.
-  laniso                 = .FALSE.
-  lpolar                 = .FALSE.
-  lifc                   = .FALSE.
-  asr_typ                = 'simple'
-  lscreen                = .FALSE.
-  scr_typ                = 0
-  fermi_diff             = 1.d0
-  smear_rpa              = 0.05d0
-  lcumulant              = .FALSE.
-  bnd_cum                = 1
-  kerwrite               = .FALSE.
-  kerread                = .FALSE.
-  imag_read              = .FALSE.
-  eliashberg             = .FALSE.
-  ep_coupling            = .TRUE.
-  tc_linear              = .FALSE.
-  tc_linear_solver       = 'power'
-  gridsamp               = 0
-  griddens               = 1.d0
-  fbw                    = .FALSE.
-  dos_del                = 1.d-02
-  muchem                 = .FALSE.
-  a_gap0                 = 1.0d0
-  nswi                   = 0
-  wscut                  = 0.d0
-  broyden_beta           = 0.7d0
-  broyden_ndim           = 8
-  conv_thr_raxis         = 5.d-04
-  conv_thr_iaxis         = 1.d-05
-  conv_thr_racon         = 5.d-04
-  gap_edge               = 0.d0
-  positive_matsu         = .TRUE.
-  icoulomb               = 0
-  emax_coulomb           = 1.d5
-  emin_coulomb           = -1.d5
-  filirobj               = ' '
-  filnscf_coul           = ' '
-  eps_cut_ir             = 1.d-5
-  nstemp                 = 0
-  temps(:)               = -1.d0
-  nsiter                 = 40
-  npade                  = 90
-  muc                    = 0.d0
-  fila2f                 = ' '
-  max_memlt              = 2.85d0
-  efermi_read            = .FALSE.
-  fermi_energy           = 0.d0
-  gap_energy             = 1.0d20
-  wmin_specfun           = 0.d0 ! eV
-  wmax_specfun           = 0.3d0 ! eV
-  nw_specfun             = 100
-  system_2d              = 'no'   ! Previously was .FALSE.
-  scattering             = .FALSE.
-  scattering_serta       = .FALSE.
-  scatread               = .FALSE.
-  scattering_0rta        = .FALSE.
-  int_mob                = .FALSE.
-  iterative_bte          = .FALSE.
-  scissor                = 0.d0 ! eV
-  carrier                = .FALSE.
-  ncarrier               = 0.d0 ! cm^-3
-  longrange_only         = .FALSE.
-  shortrange             = .FALSE.
-  prtgkk                 = .FALSE.
-  prtuf                  = .FALSE.
-  prtvkk                 = .FALSE.
-  prteigdiff             = .FALSE.
-  nel                    = 0.0d0
-  meff                   = 1.d0
-  epsiheg                = 1.d0
-  lphase                 = .FALSE.
-  lrot                   = .FALSE.
-  omegamin               = 0.d0  ! eV
-  omegamax               = 10.d0 ! eV
-  omegastep              = 1.d0  ! eV
-  sigma_ref              = 1.d0  ! 1/(Ohm m)
-  lindabs                = .FALSE.
-  mob_maxiter            = 50
-  use_ws                 = .FALSE.
-  epmatkqread            = .FALSE.
-  selecqread             = .FALSE.
-  nc                     = 4.0d0
-  assume_metal           = .FALSE.  ! default is we deal with an insulator
-  fixsym                 = .FALSE.
-  epw_no_t_rev           = .TRUE.
-  epw_tr                 = .TRUE.
-  epw_nosym              = .FALSE.
-  epw_noinv              = .FALSE.
-  epw_crysym             = .FALSE.
-  bfieldx                = 0.d0  ! Tesla
-  bfieldy                = 0.d0  ! Tesla
-  bfieldz                = 0.d0  ! Tesla
-  mob_maxfreq            = 100 ! Maximum frequency for spectral decomposition in meV
-  mob_nfreq              = 100 ! Number of frequency for the spectral decomposition
-  ltrans_crta            = .FALSE.
-  sr_crta                = 1   ! default scattering rate for CRTA in THz
-  ii_g                   = .FALSE.
-  ii_charge              = 1.0d0
-  ii_n                   = 0.0d0
-  ii_scattering          = .FALSE.
-  ii_only                = .FALSE.
-  ii_lscreen             = .TRUE.
-  ii_eda                 = 0.0d0
-  ii_partion             = .FALSE.
-  gb_scattering          = .FALSE.
-  gb_only                = .FALSE.
-  gb_size                = 0.0d0  ! nm
-  nstate_plrn            = 1
-  istate_relax_plrn      = 1
-  niter_plrn             = 50
-  plrn                   = .FALSE.
-  restart_plrn           = .FALSE.
-  model_vertex_plrn      = .FALSE.
-  model_enband_plrn      = .FALSE.
-  model_phfreq_plrn      = .FALSE.
-  kappa_plrn             = 0.0
-  omega_LO_plrn          = 0.0
-  m_eff_plrn             = 0.0
-  conv_thr_plrn          = 1E-5
-  g_power_order_plrn     = 1
-  step_wf_grid_plrn      = 1
-  plot_psir_plrn         = 1
-  cal_psir_plrn          = .FALSE.
-  lsign_psir_plrn        = .FALSE.
-  cal_acous_plrn         = .FALSE.
-  interp_Ank_plrn        = .FALSE.
-  interp_Bqu_plrn        = .FALSE.
-  start_band_plrn        = 0
-  end_band_plrn          = 0
-  g_start_band_plrn      = 0
-  g_end_band_plrn        = 0
-  g_start_energy_plrn    = -100.0  !! eV
-  g_end_energy_plrn      = 100.0 !! eV
-  g_scale_plrn           = 1.0
-  full_diagon_plrn       = .FALSE.
-  eigen_solver_plrn      = 'lapack'
-  mixing_Plrn            = 1.0
-  init_plrn              = 1
-  Mmn_plrn               = .FALSE.
-  recal_Mmn_plrn         = .FALSE.
-  debug_plrn             = .FALSE.
-  r0_plrn                = 0.0
-  nDOS_plrn              = 1000
-  edos_min_plrn          = 0.0 ! eV
-  pdos_min_plrn          = 0.0 ! meV
-  edos_max_plrn          = 0.0 ! eV
-  pdos_max_plrn          = 0.0 ! meV
-  edos_sigma_plrn        = 0.01d0 ! eV
-  pdos_sigma_plrn        = 0.1 ! meV
-  type_plrn              = -1
-  init_sigma_plrn        = 4.6
-  init_k0_plrn           = (/1000.d0, 1000.d0, 1000.d0/)
-  ethrdg_plrn            = 1E-6
-  time_rev_A_plrn        = .FALSE.
-  time_rev_U_plrn        = .FALSE.
-  nhblock_plrn           = 1
-  beta_plrn              = 0.0
-  g_tol_plrn             = -0.01
-  io_lvl_plrn            = 0
-  scell_mat_plrn         = .FALSE.
-  scell_mat(1, 1:3)      = (/1, 0, 0/)
-  scell_mat(2, 1:3)      = (/0, 1, 0/)
-  scell_mat(3, 1:3)      = (/0, 0, 1/)
-  init_ntau_plrn         = 1
-  adapt_ethrdg_plrn      = .FALSE.
-  init_ethrdg_plrn       = 1.d-2
-  nethrdg_plrn           = 11
-  david_ndim_plrn        = 4
-  loptabs                = .FALSE.
-  do_CHBB                = .FALSE.
-  len_mesh               = 1
-  meshnum                = 1
-  wf_quasi               = -1
-  nq_init                = -1
-  start_mesh             = 0
-  DW                     = 0
-  mode_res               = 0
-  QD_bin                 = 0.0
-  QD_min                 = 0.005
-  lwfpt                  = .FALSE.
-  ldfptu                 = .FALSE.
-  compute_dmat           = .FALSE.
-  calc_nelec_wann        = .FALSE.
-  ahc_nbnd               = -1
-  ahc_nbndskip           = 0
-  ahc_win_min            = -9999.d0
-  ahc_win_max            = -9999.d0
-  ahc_rest_fan_broadening = 0.1d0
-  lopt_w2b               = .FALSE.
-  exciton                = .FALSE.
-  explrn                 = .FALSE.
-  plot_explrn_e          = .FALSE.
-  plot_explrn_h          = .FALSE.
-  only_c_explrn          = .FALSE.
-  only_v_explrn          = .FALSE.
-  only_pos_modes_explrn  = .TRUE.
-  nbndc_explrn           = 2
-  nbndv_explrn           = 2
-  negnv_explrn           = 1
-  step_k1_explrn         = 1
-  step_k2_explrn         = 1
-  step_k3_explrn         = 1
-  lfast_kmesh            = .FALSE.
-  epw_memdist            = .FALSE.
-  dos_tetra              = .FALSE.
-  fd                     = .FALSE.
-  do_tdbe                = .FALSE.
-  dt_tdbe                = 1.0
-  nt_tdbe                = 3000
-  twrite_tdbe            = 30
-  temp_el_tdbe           = 1000.d0
-  temp_ph_tdbe           = 100.d0
-  init_sigma_tdbe        = 0.1
-  init_type_tdbe         = 'FD'
-  solver_tdbe            = 'euler'
-  ef_v_tdbe              = -9999.0
-  ef_c_tdbe              = 9999.0
-  carr_dyn_tdbe          = 3
-  dg_tdbe                = .FALSE.
-  nqf1d                  = 0
-  nqf2d                  = 0
-  nqf3d                  = 0
-  nkf1d                  = 0
-  nkf2d                  = 0
-  nkf3d                  = 0
-  restart_tdbe           = .FALSE.
-  phph_tdbe              = .FALSE.
-  phwmin_tdbe            = 0.d0
-  dph_tdbe               = 50
-  lscreen_tdbe           = .FALSE.
-  a2f_iso                = .FALSE. 
-  max_seconds            = 1.E+7_DP
-  lsda                   = 'none'
-  interpolate            = .TRUE.
+  amass(:)     = 0.d0
+  iverbosity   = 0
+  elph         = .FALSE.
+  elecselfen   = .FALSE.
+  phonselfen   = .FALSE.
+  plselfen     = .FALSE.
+  specfun_el   = .FALSE.
+  specfun_ph   = .FALSE.
+  specfun_pl   = .FALSE.
+  epbread      = .FALSE.
+  epbwrite     = .FALSE.
+  epwread      = .FALSE.
+  epwwrite     = .TRUE.
+  restart      = .FALSE.
+  restart_step = 100
+  wannierize   = .FALSE.
+  write_wfn    = .FALSE.
+  kmaps        = .FALSE.
+  nest_fn      = .FALSE.
+  wepexst      = .FALSE.
+  epexst       = .FALSE.
+  eig_read     = .FALSE.
+  dis_win_max  = 9999.d0
+  dis_win_min  = -9999.d0
+  dis_froz_max = 9999.d0
+  dis_froz_min = -9999.d0
+  num_iter     = 200
+  proj(:)      = ''
+  auto_projections = .FALSE.
+  scdm_proj    = .FALSE.
+  scdm_entanglement = 'isolated'
+  scdm_mu      = 0.d0
+  scdm_sigma   = 1.d0
+  bands_skipped= ''
+  wdata(:)     = ''
+  iprint       = 2
+  wannier_plot = .FALSE.
+  wannier_plot_scale = 1.0d0
+  wannier_plot_radius = 3.5d0
+  wannier_plot_supercell = (/5,5,5/)
+  wannier_plot_list = ''
+  reduce_unk   = .FALSE.
+  wmin         = 0.d0
+  wmax         = 0.3d0
+  eps_acoustic  = 5.d0 ! cm-1
+  nw           = 10
+  fsthick      = 1.d10 ! eV
+  degaussw     = 0.025d0 ! eV
+  a2f          = .FALSE.
+  etf_mem      = 1
+  ngaussw      = 1
+  outdir       = '.'
+  dvscf_dir    = '.'
+  prefix       = 'pwscf'
+  filqf        = ' '
+  restart_filq = ' '
+  filkf        = ' '
+  fildrho      = ' '
+  fildvscf     = ' '
+  filukk       = ' '
+  rand_q       = .FALSE.
+  delta_approx = .FALSE.
+  rand_nq      = 1
+  rand_k       = .FALSE.
+  rand_nk      = 1
+  nq1          = 0
+  nq2          = 0
+  nq3          = 0
+  nk1          = 0
+  nk2          = 0
+  nk3          = 0
+  nqf1         = 0
+  nqf2         = 0
+  nqf3         = 0
+  nkf1         = 0
+  nkf2         = 0
+  nkf3         = 0
+  mp_mesh_k    = .FALSE.
+  mp_mesh_q    = .FALSE.
+  nbndsub      = 0
+  nsmear       = 1
+  delta_smear  = 0.01d0 ! eV
+  modenum      = 0 ! Was -1 previously and read from Modules/input_parameters.f90
+                   ! INTEGER :: modenum = 0. In QE 5, modenum variable does not exist
+                   ! anymore. Change the default EPW value to match the previous QE one.
+  vme          = 'wannier' ! Note: Was .FALSE. by default until EPW v5.1 and then .TRUE. until EPW v5.4
+  elecselfen_type = 'nonadiabatic'
+  ephwrite     = .FALSE.
+  band_plot    = .FALSE.
+  fermi_plot   = .FALSE.
+  nqsmear      = 10
+  nqstep       = 500
+  delta_qsmear = 0.05d0 ! meV
+  degaussq     = 0.05d0 ! meV
+  lreal        = .FALSE.
+  limag        = .FALSE.
+  lpade        = .FALSE.
+  lacon        = .FALSE.
+  liso         = .FALSE.
+  laniso       = .FALSE.
+  lpolar       = .FALSE.
+  lifc         = .FALSE.
+  asr_typ      = 'simple'
+  lscreen      = .FALSE.
+  scr_typ      = 0
+  fermi_diff   = 1.d0
+  smear_rpa    = 0.05d0
+  lcumulant    = .FALSE.
+  bnd_cum      = 1
+  kerwrite     = .FALSE.
+  kerread      = .FALSE.
+  imag_read    = .FALSE.
+  eliashberg   = .FALSE.
+  ep_coupling  = .TRUE.
+  tc_linear    = .FALSE.
+  tc_linear_solver = 'power'
+  gridsamp     = 0
+  griddens     = 1.d0
+  fbw          = .FALSE.
+  dos_del      = 1.d-02
+  muchem       = .FALSE.
+  a_gap0       = 1.0d0
+  nswi         = 0
+  wscut        = 0.d0
+  broyden_beta = 0.7d0
+  broyden_ndim = 8
+  conv_thr_raxis = 5.d-04
+  conv_thr_iaxis = 1.d-05
+  conv_thr_racon = 5.d-04
+  gap_edge     = 0.d0
+  positive_matsu = .TRUE.
+  icoulomb     = 0
+  emax_coulomb = 1.d5
+  emin_coulomb = -1.d5
+  filirobj     = ' '
+  filnscf_coul = ' '
+  eps_cut_ir   = 1.d-5
+  nstemp       = 0
+  temps(:)     = -1.d0
+  nsiter       = 40
+  npade        = 90
+  muc          = 0.d0
+  fila2f       = ' '
+  max_memlt    = 2.85d0
+  efermi_read  = .FALSE.
+  fermi_energy = 0.d0
+  wmin_specfun = 0.d0 ! eV
+  wmax_specfun = 0.3d0 ! eV
+  nw_specfun   = 100
+  system_2d    = 'no'   ! Previously was .FALSE.
+  scattering   = .FALSE.
+  scattering_serta = .FALSE.
+  scatread     = .FALSE.
+  scattering_0rta = .FALSE.
+  int_mob      = .FALSE.
+  iterative_bte = .FALSE.
+  scissor      = 0.d0 ! eV
+  carrier      = .FALSE.
+  ncarrier     = 0.d0 ! cm^-3
+  longrange_only = .FALSE.
+  shortrange   = .FALSE.
+  prtgkk       = .FALSE.
+  nel          = 0.0d0
+  meff         = 1.d0
+  epsiheg      = 1.d0
+  lphase       = .FALSE.
+  lrot         = .FALSE.
+  omegamin     = 0.d0  ! eV
+  omegamax     = 10.d0 ! eV
+  omegastep    = 1.d0  ! eV
+  sigma_ref    = 1.d0  ! 1/(Ohm m)
+  lindabs      = .FALSE.
+  mob_maxiter  = 50
+  use_ws       = .FALSE.
+  epmatkqread  = .FALSE.
+  selecqread   = .FALSE.
+  nc           = 4.0d0
+  assume_metal = .FALSE.  ! default is we deal with an insulator
+  fixsym       = .FALSE.
+  epw_no_t_rev = .TRUE.
+  epw_tr       = .TRUE.
+  epw_nosym    = .FALSE.
+  epw_noinv    = .FALSE.
+  epw_crysym   = .FALSE.
+  bfieldx      = 0.d0  ! Tesla
+  bfieldy      = 0.d0  ! Tesla
+  bfieldz      = 0.d0  ! Tesla
+  mob_maxfreq  = 100 ! Maximum frequency for spectral decomposition in meV
+  mob_nfreq    = 100 ! Number of frequency for the spectral decomposition
+  ii_g         = .FALSE.
+  ii_charge    = 1.0d0
+  ii_n         = 0.0d0
+  ii_scattering = .FALSE.
+  ii_only      = .FALSE.
+  ii_lscreen   = .TRUE.
+  ii_eda       = 0.0d0
+  ii_partion   = .FALSE.
+  gb_scattering = .FALSE.
+  gb_only      = .FALSE.
+  gb_size      = 0.0d0  ! nm
+  !
+  ! Added for polaron calculations by Chao Lian
+  nstate_plrn  = 1
+  niter_plrn   = 50
+  plrn         = .FALSE.
+  restart_plrn = .FALSE.
+  model_vertex_plrn = .false.
+  model_enband_plrn = .false.
+  model_phfreq_plrn = .false.
+  kappa_plrn    = 0.0
+  omega_LO_plrn = 0.0
+  m_eff_plrn    = 0.0
+  conv_thr_plrn = 1E-5
+  g_power_order_plrn = 1
+  step_wf_grid_plrn  = 1
+  cal_psir_plrn      = .FALSE.
+  interp_Ank_plrn    = .FALSE.
+  interp_Bqu_plrn    = .FALSE.
+
+  start_band_plrn   = 0
+  end_band_plrn     = 0
+  g_start_band_plrn = 0
+  g_end_band_plrn   = 0
+  g_start_energy_plrn = -10.0
+  g_end_energy_plrn   = 10.0
+
+  full_diagon_plrn = .FALSE.
+  mixing_Plrn      = 1.0
+  init_plrn        = 1
+  Mmn_plrn         = .FALSE.
+  recal_Mmn_plrn   = .FALSE.
+  debug_plrn       = .FALSE.
+  r0_plrn          = 0.0
+  nDOS_plrn        = 1000
+  edos_min_plrn    = 0.0 ! eV
+  pdos_min_plrn    = 0.0 ! meV
+  edos_max_plrn    = 0.0 ! eV
+  pdos_max_plrn    = 0.0 ! meV
+  edos_sigma_plrn  = 0.01d0 ! eV
+  pdos_sigma_plrn  = 0.1 ! meV
+  type_plrn        = -1
+  init_sigma_plrn  = 4.6
+  init_k0_plrn     = (/1000.d0, 1000.d0, 1000.d0/)
+  ethrdg_plrn      = 1E-6
+  time_rev_A_plrn  = .FALSE.
+  time_rev_U_plrn  = .FALSE.
+  nhblock_plrn     = 1
+  beta_plrn        = 0.0
+  g_tol_plrn       = -0.01
+  io_lvl_plrn      = 0
+  scell_mat_plrn   = .FALSE.
+  scell_mat(1, 1:3) = (/1, 0, 0/)
+  scell_mat(2, 1:3) = (/0, 1, 0/)
+  scell_mat(3, 1:3) = (/0, 0, 1/)
+  init_ntau_plrn    = 1
+  adapt_ethrdg_plrn = .FALSE.
+  init_ethrdg_plrn  = 1.d-2
+  nethrdg_plrn      = 11
+  david_ndim_plrn   = 4
+  loptabs     = .FALSE.
+  do_CHBB     = .FALSE.
+  len_mesh    = 1
+  meshnum     = 1
+  wf_quasi    = -1
+  nq_init     = -1
+  start_mesh  = 0
+  DW          = 0
+  mode_res    = 0
+  QD_bin      = 0.0
+  QD_min      = 0.005
+  lwfpt       = .FALSE.
+  compute_dmat = .FALSE.
+  calc_nelec_wann = .FALSE.
+  ahc_nbnd       = -1
+  ahc_nbndskip   = 0
+  ahc_win_min    = -9999.d0
+  ahc_win_max    = -9999.d0
+  lopt_w2b    = .FALSE.
+  lfast_kmesh = .FALSE.
+  epw_memdist = .FALSE.
   !
   ! Reading the namelist inputepw and check
   IF (meta_ionode) THEN
@@ -925,8 +795,6 @@
     ENDIF
   ENDIF ! meta_ionode
   CALL mp_bcast(wannier_plot, meta_ionode_id, world_comm)
-  CALL mp_bcast(lsda, meta_ionode_id, world_comm)
-  CALL mp_bcast(interpolate, meta_ionode_id, world_comm)
   IF (wannier_plot) CALL mp_bcast(num_wannier_plot, meta_ionode_id, world_comm)
   IF ((wannier_plot) .AND. (.NOT. meta_ionode)) THEN
     ALLOCATE(wanplotlist(num_wannier_plot), STAT = ierr)
@@ -952,13 +820,8 @@
   !
   ! file with rotation matrix U(k) for interpolation
   filukk = TRIM(prefix) // '.ukk'
-  !    
-  IF (TRIM(lsda) == 'down') filukk = TRIM(prefix) // '.down.ukk'
-  !
-  CALL mp_bcast(filukk, meta_ionode_id, world_comm)  
-  ! 
   IF (nsmear < 1) CALL errore('readin', 'Wrong number of nsmears', 1)
-  IF (iverbosity < -1 .OR. iverbosity > 6) CALL errore('readin', 'Wrong iverbosity', 1)
+  IF (iverbosity < 0 .OR. iverbosity > 4) CALL errore('readin', 'Wrong iverbosity', 1)
   IF (epbread .AND. epbwrite) CALL errore('readin', 'epbread cannot be used with epbwrite', 1)
   IF (epbread .AND. epwread) CALL errore('readin', 'epbread cannot be used with epwread', 1)
   IF (degaussw * 4.d0 > fsthick) CALL errore('readin', ' degaussw too close to fsthick', 1)
@@ -982,8 +845,6 @@
   IF (ABS(degaussw) < eps16 .AND. specfun_el) CALL errore('readin', &
       'adapt_smearing cannot be used with spectral functions. Set degaussw > 0.', 1)
   IF (a2f .AND. .NOT. phonselfen) CALL errore('readin', 'a2f requires phonoselfen', 1)
-  IF (a2f_iso .AND. ephwrite) CALL errore('epw_readin', 'Error: a2f_iso only work with ephwrite=.FALSE.', 1)
-  IF (a2f_iso .AND. laniso) CALL errore('epw_readin', 'Error: a2f_iso can only work with laniso=.FALSE.', 1)
   IF (elph .AND. .NOT. ep_coupling) CALL errore('readin', 'elph requires ep_coupling=.true.', 1)
   IF ((elph .AND. wannierize) .AND. (epwread)) CALL errore('readin', &
       'must use same w90 rotation matrix for entire run', 1)
@@ -998,8 +859,6 @@
     CALL errore('readin', 'phonon self-energy only works with full uniform k-mesh', 1)
   IF ((elecselfen .OR. specfun_el) .AND. mp_mesh_q) &
     CALL errore('readin', 'electron self-energy only works with full uniform q-mesh', 1)
-  IF (mp_mesh_k .AND. mp_mesh_q) &
-    CALL errore('readin', 'both mp_mesh_k and mp_mesh_q cannot be True, use either', 1)
   IF (ephwrite) THEN
     IF (.NOT. ep_coupling .AND. .NOT. elph) CALL errore('readin', &
       'ephwrite requires ep_coupling=.TRUE., elph=.TRUE.', 1)
@@ -1035,23 +894,21 @@
         &is deprecated and switched to etf_mem = 1 automatically.'
     etf_mem = 1
   ENDIF
-  IF (epw_memdist) WRITE(stdout, '(/,5x,a)') 'epw_memdist is now automatically set and no &
-         &longer needs to be specified. The input variable epw_memdist is ignored.'
+  IF (etf_mem /= 0 .AND. epw_memdist) CALL errore('epw_readin', 'Error: epw_memdist only work with etf_mem = 0.', 1)
+  IF (etf_mem == 0 .AND. .NOT. epw_memdist) &
+     WRITE(stdout, '(/,5x,a)') 'Suggestion: epw_memdist == .true. can reduce the memory usage when etf_mem == 0.'
   IF (etf_mem == 3) THEN
     etf_mem = 1
     lfast_kmesh = .TRUE.
-    WRITE(stdout, '(/5x, a)') 'etf_mem = 3 results in the internal parameter &
+     WRITE(stdout, '(/5x, a)') 'etf_mem = 3 results in the internal parameter &
          &lfast_kmesh switched on for efficient k mesh generation.'
   ENDIF
-  !
-  IF (int_mob .AND. assume_metal) CALL errore('readin', 'int_mob does not work with assume_metal.', 1)
   !
   IF (lfast_kmesh) THEN
     IF (.NOT. mp_mesh_k) CALL errore('readin', 'When lfast_kmesh (etf_mem = 3), you have to use mp_mesh_k == .true.', 1)
     IF (.NOT. efermi_read) CALL errore('readin', 'When lfast_kmesh (etf_mem = 3), you have to use efermi_read == .true.', 1)
     IF (int_mob) CALL errore('readin', 'When lfast_kmesh (etf_mem = 3), you have to use int_mob == .false.', 1)
-    IF (.NOT. carrier .AND. .NOT. assume_metal) CALL errore('readin', 'When lfast_kmesh (etf_mem = 3), &
-                                                       you have to use carrier == .true. for semiconductors', 1)
+    IF (.NOT. carrier) CALL errore('readin', 'When lfast_kmesh (etf_mem = 3), you have to use carrier == .true.', 1)
     IF (phonselfen) CALL errore('readin', 'phonselfen is not implemented with lfast_kmesh (etf_mem = 3)', 1)
     IF (filkf /= ' ' .OR. filqf /= ' ' .OR. rand_k .OR. rand_q) THEN
       CALL errore('readin', 'lfast_kmesh (etf_mem = 3) requires homogeneous grids', 1)
@@ -1060,35 +917,21 @@
   !
   IF (etf_mem > 1 .OR. etf_mem < 0) CALL errore('readin', 'etf_mem can only be 0 or 1.', 1)
   !
-  IF (lwfpt) THEN
-    ! ahc_nbnd and ahc_nbndskip are now read from ahc_info.dat (written by ph.x AHC).
-    IF (ahc_nbnd > 0) THEN
-      WRITE(stdout, '(5x,a)') 'WARNING: The ahc_nbnd input is deprecated and will be removed in a future version.'
-      WRITE(stdout, '(5x,a)') '  ahc_nbnd is now read from ahc_info.dat written by ph.x AHC.'
-    ENDIF
-    IF (ahc_nbndskip > 0) THEN
-      WRITE(stdout, '(5x,a)') 'WARNING: The ahc_nbndskip input is deprecated and will be removed in a future version.'
-      WRITE(stdout, '(5x,a)') '  ahc_nbndskip is now read from ahc_info.dat written by ph.x AHC.'
-    ENDIF
-    IF (ahc_win_min < -9990.d0) CALL errore('readin', 'Error: ahc_win_min must be set if WFPT is used.', 1)
-    IF (ahc_win_max < -9990.d0) CALL errore('readin', 'Error: ahc_win_max must be set if WFPT is used.', 1)
-    IF (fsthick < 1.d8) CALL errore('readin', 'Error: fsthick cannot be used with WFPT.', 1)
-    IF (ABS(scissor) > eps6) CALL errore('readin', 'Error: scissor cannot be used with WFPT.', 1)
-    IF (lscreen) CALL errore('readin', 'Error: lscreen cannot be used with WFPT.', 1)
-    !
-    ! For WFPT unfolding, we need the symmetry matrix (dmat)
-    compute_dmat = .TRUE.
-  ENDIF
+  IF (lwfpt .AND. (ahc_nbnd <= 0)) CALL errore('readin', &
+      'Error: ahc_nbnd must be set if wfpt is used.', 1)
+  IF (lwfpt .AND. (ahc_win_min < -9990.d0)) CALL errore('readin', &
+      'Error: ahc_win_min must be set if WFPT is used.', 1)
+  IF (lwfpt .AND. (ahc_win_max < -9990.d0)) CALL errore('readin', &
+      'Error: ahc_win_max must be set if WFPT is used.', 1)
+  IF (lwfpt .AND. (fsthick < 1.d8)) CALL errore('readin', &
+      'Error: fsthick cannot be used with WFPT.', 1)
+  IF (lwfpt) compute_dmat = .TRUE.
   ahc_win_min = ahc_win_min / ryd2ev
   ahc_win_max = ahc_win_max / ryd2ev
   !
   IF ((asr_typ /= 'simple') .AND. (asr_typ /= 'crystal') .AND. (asr_typ /= 'one-dim') .AND. &
-      (asr_typ /= 'zero-dim') .AND. (asr_typ /= 'no')) THEN
+      (asr_typ /= 'zero-dim')) THEN
     CALL errore('set_asr','invalid Acoustic Sum Rule:' // asr_typ, 1)
-  ENDIF
-  !
-  IF (fd .AND. (.NOT. lifc)) THEN
-    CALL errore('readin', 'Error: fd needs lifc set to .TRUE.', 1)
   ENDIF
   !
   IF (scdm_proj) THEN
@@ -1109,14 +952,6 @@
       'lopt_w2b = .true. works only for homogeneous grids', 1)
   ENDIF
   !
-  IF (do_tdbe .AND. .NOT. dg_tdbe) THEN
-    nqf1d        = nqf1
-    nqf2d        = nqf2
-    nqf3d        = nqf3
-    nkf1d        = nkf1
-    nkf2d        = nkf2
-    nkf3d        = nkf3
-  ENDIF
   !
   ! Make sure the files exists
   !
@@ -1134,20 +969,19 @@
   ENDIF ! meta_ionode
   IF (iterative_bte) THEN
     ! The fine grids have to be homogeneous and the same. Otherwise the populations can oscillate.
-    IF (MOD(nkf1, nqf1) /= 0 .OR. MOD(nkf2, nqf2) /= 0 .OR. MOD(nkf3, nqf3) /= 0) THEN
-      CALL errore('readin', 'Error: the fine k-points and q-points grids have to be commensurate when doing IBTE.', 1)
+    IF (nkf1 /= nqf1 .OR. nkf2 /= nqf2 .OR. nkf3 /= nqf3) THEN
+      CALL errore('readin', 'Error: the fine k-points and q-points grids have to be the same when doing IBTE.', 1)
     ENDIF
   ENDIF
   IF (auto_projections .AND. proj(1) /= ' ') CALL errore('readin', &
       'Cannot specify both auto_projections and projections block', 1)
   IF ((auto_projections .AND. .NOT. scdm_proj) .OR. (.NOT. auto_projections .AND. scdm_proj)) &
     CALL errore('readin', 'auto_projections require both scdm_proj=.true. and auto_projections=.true.', 1)
-  IF ((dis_win_min > -9999.d0 + eps16) .AND. (.NOT. calc_nelec_wann)) THEN
-    calc_nelec_wann = .TRUE.
-    WRITE(stdout, '(/,5x,a,F12.4,a)') "The dis_win_min is specified as ", dis_win_min, " eV"
-    WRITE(stdout, '(5x,a)') "         To get a correct nelec, calc_nelec_wann is set to .TRUE."
-    WRITE(stdout, '(5x,a)') "         If you just want to control the lower bound of band manifold, "
-    WRITE(stdout, '(5x,a)') "         try bands_skipped = 'exclude_bands = ...' instead."
+  IF (dis_win_min > -9999.d0 + eps16) THEN
+    dis_win_min  = -9999.d0
+    WRITE(stdout, '(/,5x,a)') 'WARNING: The specified dis_win_min is ignored.'
+    WRITE(stdout, '(5x,a)') "         You should instead use bands_skipped = 'exclude_bands = ...'"
+    WRITE(stdout, '(5x,a)') "         to control the lower bound of band manifold."
   ENDIF
   !
   ! 2D interpolation
@@ -1174,18 +1008,8 @@
     WRITE(stdout, '(5x,a)') "         If you used this option intentionally, use it at your own risk."
     WRITE(stdout, '(5x,a)') "         See J. Chem. Phys. 143, 102813 (2015) for more information."
   ENDIF
-  IF (TRIM(lsda) /= 'none') THEN
-    WRITE(stdout, '(5x,a)') "WARNING: The LSDA module has only been tested for carrier transport in metals"
-    WRITE(stdout, '(5x,a)') "         and electron phonon coupling constant through the a2F = .true. option"
-    WRITE(stdout, '(5x,a)') "         other features within EPW may not work properly or may not be physically"
-    WRITE(stdout, '(5x,a)') "         correct. Use the code at your own risk."
-    IF (eliashberg) CALL errore('readin','Error: The LSDA and Eliashberg modules are not currently compatible', 1)
-    IF (explrn)  CALL errore('readin','Error: The LSDA and exciton polaron module are not currently compatible', 1)
-    IF (plrn) CALL errore('readin','Error: The LSDA and polaron module are not currently compatible', 1)
-    IF (lindabs) CALL errore('readin','Error: The LSDA and indirect absorption module are not currently compatible', 1)
-  ENDIF
-  IF (elecselfen_type /= 'adiabatic' .AND. elecselfen_type /= 'nonadiabatic' .AND. elecselfen_type /= 'manybodyplrn') THEN
-    CALL errore('readin', "Error: elecselfen_type must be 'adiabatic', 'nonadiabatic', or 'manybodyplrn'", 1)
+  IF (elecselfen_type /= 'adiabatic' .AND. elecselfen_type /= 'nonadiabatic') THEN
+    CALL errore('readin', "Error: elecselfen_type must be 'adiabatic' or 'nonadiabatic'", 1)
   ENDIF
   !
   IF (lfast_kmesh) THEN
@@ -1302,11 +1126,6 @@
   ENDIF
   IF (ii_only .AND. gb_only) CALL errore('readin', 'Error: Either ii_only or gb_only can be .TRUE.', 1)
   IF (ii_scattering .AND. gb_only) CALL errore('readin', 'Error: Either ii_scattering or gb_only can be .TRUE.', 1)
-  ! select diagonalization solver for polaron
-  IF ( ALL((/eigen_solver_plrn /= 'lapack', eigen_solver_plrn /= 'elpa' /)) ) THEN
-    CALL errore('readin', 'invalid value eigen_solver_plrn = "'//TRIM(eigen_solver_plrn)//'"', 1)
-  ENDIF
-  CALL mp_bcast(eigen_solver_plrn, meta_ionode_id, world_comm)
   !
   ! thickness and smearing width of the Fermi surface
   ! from eV to Ryd
@@ -1323,26 +1142,14 @@
   ! Max frequency for the spectral decomposition of mobility from meV to Ry.
   mob_maxfreq = mob_maxfreq / ryd2mev
   !
-  ! Constant scattering rate from THz to Ry
-  sr_crta = sr_crta / ry2thz_sr
-  !
   ! fermi_energy read from the input file from eV to Ryd
   IF (efermi_read) THEN
     fermi_energy = fermi_energy / ryd2ev
   ENDIF
-  !
-  ! gap energy in the LSDA case if provided read from the input file from eV to Ryd
-  IF (TRIM(lsda) /= 'none') THEN
-    gap_energy = gap_energy / ryd2ev
-  ENDIF
-  !
-  ! Corrected by JC & TY
-  ! bfield: input in Tesla, convert to eB in [1/bohr^2] (Rydberg atomic units)
-  ! The atomic unit of B is hbar/(e*a0^2) = 2.354e5 T
-  ! So, eB [1/bohr^2] = B [T] * e * a0^2 / hbar
-  bfieldx = bfieldx * electron_si * (bohr2ang * ang2m)**2 / hbarJ
-  bfieldy = bfieldy * electron_si * (bohr2ang * ang2m)**2 / hbarJ
-  bfieldz = bfieldz * electron_si * (bohr2ang * ang2m)**2 / hbarJ
+  ! bfield: input in Tesla=[V/(m^2/s)] , convert in [eV/(Ang^2/s)]
+  bfieldx = bfieldx * electron_si * ang2m**(-2)
+  bfieldy = bfieldy * electron_si * ang2m**(-2)
+  bfieldz = bfieldz * electron_si * ang2m**(-2)
   !
   ! eptemp : temperature for the electronic Fermi occupations in the e-p calculation (units of Kelvin)
   ! 1 K in eV = 8.6173423e-5
@@ -1350,7 +1157,6 @@
   !
   ! from cm-1 to Ryd
   eps_acoustic = eps_acoustic / ev2cmm1 / ryd2ev
-  acoustic_plrn = acoustic_plrn / ev2cmm1 / ryd2ev
   !
   ! wmin and wmax from eV to Ryd
   wmin = wmin / ryd2ev
@@ -1375,10 +1181,6 @@
   !
   CALL bcast_input()
   !
-  ! Read ahc_nbnd and ahc_nbndskip from ahc_info.dat (after bcast so lwfpt is set on all ranks)
-  !
-  IF (lwfpt) CALL read_ahc_info()
-  !
   !   Here we finished the reading of the input file.
   !   Now allocate space for pwscf variables, read and check them.
   !
@@ -1392,76 +1194,47 @@
     CALL read_file()
     !
     ! We define the global list of coarse grid k-points (cart and cryst)
-    SELECT CASE(TRIM(lsda))
-    CASE ('up')
-      nkpts = nkstot / 2
-      kshift = 0
-    CASE ('down')
-      nkpts = nkstot / 2
-      kshift = nkstot / 2
-    CASE DEFAULT
-      nkpts = nkstot
-      kshift = 0
-    END SELECT
-
-    ALLOCATE(xk_all(3, nkpts), STAT = ierr)
+    ALLOCATE(xk_all(3, nkstot), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating xk_all', 1)
-    ALLOCATE(et_all(nbnd, nkpts), STAT = ierr)
+    ALLOCATE(et_all(nbnd, nkstot), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating et_all', 1)
-    ALLOCATE(isk_all(nkpts), STAT = ierr)
+    ALLOCATE(isk_all(nkstot), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating isk_all', 1)
-    ALLOCATE(xk_cryst(3, nkpts), STAT = ierr)
+    ALLOCATE(xk_cryst(3, nkstot), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating xk_cryst', 1)
     xk_all(:, :)   = zero
     et_all(:, :)   = zero
     isk_all(:)    = 0
     xk_cryst(:, :) = zero
-    DO ik = 1, nkpts
-      xk_all(:, ik)   = xk(:, ik + kshift)
-      isk_all(ik)     = isk(ik + kshift)
-      et_all(:, ik)   = et(:, ik + kshift)
-      xk_cryst(:, ik) = xk(:, ik + kshift)
+    DO ik = 1, nkstot
+      xk_all(:, ik)   = xk(:, ik)
+      isk_all(ik)     = isk(ik)
+      et_all(:, ik)   = et(:, ik)
+      xk_cryst(:, ik) = xk(:, ik)
     ENDDO
     !  bring k-points from cartesian to crystal coordinates
-    CALL cryst_to_cart(nkpts, xk_cryst, at, -1)
+    CALL cryst_to_cart(nkstot, xk_cryst, at, -1)
     ! Only master has the correct full list of kpt. Therefore bcast to all cores
     CALL mp_bcast(xk_all, meta_ionode_id, world_comm)
     CALL mp_bcast(et_all, meta_ionode_id, world_comm)
     CALL mp_bcast(isk_all, meta_ionode_id, world_comm)
     CALL mp_bcast(xk_cryst, meta_ionode_id, world_comm)
     !
-    IF ( MOD( nkpts, kunit ) /= 0 ) &                                
-    CALL errore( 'epw_readin', 'nkpts/kunit is not an integer', 1)
-    !                                                                
-    ! Number of k points in the k grid to be dsitributed across pools
-    nk_loc    = kunit * ( nkpts / kunit / npool )                    
-    !                                                                
-    IF (nk_loc == 0) CALL infomsg('epw_readin', &                    
-          'suboptimal parallelization: some nodes have no k-points') 
-    !                                                                
-    ! It will be only non zero if npool is not a divisor of nkpts    
-    rest = ( nkpts - nk_loc * npool ) / kunit                        
-    !                                                                
-    IF ( my_pool_id < rest ) nk_loc = nk_loc + kunit                 
     ! We define the local list of kpt
-    ALLOCATE(xk_loc(3, nk_loc), STAT = ierr)
+    ALLOCATE(xk_loc(3, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating xk_loc', 1)
-    ALLOCATE(et_loc(nbnd, nk_loc), STAT = ierr)
+    ALLOCATE(et_loc(nbnd, nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating et_loc', 1)
-    ALLOCATE(isk_loc(nk_loc), STAT = ierr)
+    ALLOCATE(isk_loc(nks), STAT = ierr)
     IF (ierr /= 0) CALL errore('readin', 'Error allocating isk_loc', 1)
     xk_loc(:, :) = zero
     et_loc(:, :) = zero
     isk_loc(:) = 0
-    !                                                                                      
-    ! calculates the position in the list of the first point to be distributed on this pool
-    nbase = nk_loc * my_pool_id                                                            
-    !                                                                                      
-    IF ( my_pool_id >= rest ) nbase = nbase + rest * kunit                                 
-    !                                                                                   
-    xk_loc(:,1:nk_loc) = xk_all(:, nbase+1:nbase+nk_loc)                                   
-    et_loc(:,1:nk_loc) = et_all(:, nbase+1:nbase+nk_loc)                                   
-    isk_loc(1:nk_loc)   = isk_all(nbase+1:nbase+nk_loc)                                    
+    DO ik = 1, nks
+      xk_loc(:, ik) = xk(:, ik)
+      et_loc(:, ik) = et(:, ik)
+      isk_loc(ik)   = isk(ik)
+    ENDDO
     !
     ! 04-2019 - SP
     ! isk_loc and isk_all are spin index (LSDA only) on the local or all k-points.
@@ -1502,12 +1275,7 @@
   !
   IF (tfixed_occ) CALL errore('readin', 'phonon with arbitrary occupations not tested', 1)
   !
-  IF (elph .AND. domag) THEN
-    IF (noncolin) CALL errore('readin', 'El-ph and non collinear magnetism not implemented', 1)
-    WRITE(stdout, '(a)') &
-       'WARNING: readin: El-ph with magnetism is still experimental and not all features have been tested'
-    WRITE(stdout, '(21x, a)') 'In this case, use the EPW results at your own risk' 
-  ENDIF
+  IF (elph .AND. lsda) CALL errore('readin', 'El-ph and spin not implemented', 1)
   !
   IF (noncolin .AND. okpaw) THEN
     WRITE(stdout, '(a)') &
@@ -1515,17 +1283,6 @@
     WRITE(stdout, '(21x,a)') 'In this case, use the EPW results at your own risk.'
   ENDIF
   !
-  ! S.Tiwari: This is a patch work to prevent a crash/should be fixed asap
-  IF (.NOT. epwread) THEN
-    IF (lda_plus_u) THEN
-      IF (lda_plus_u_kind /= 0) THEN !CALL errore('readin', 'Current &
-        !lda_plus_u_kind is not implemented', 1)
-        WRITE(stdout,'(/,5x,a)') 'Warning: lda_plus_u_kind not 0; check results &
-        carefully'
-      ENDIF
-      ldfptu = .TRUE.
-    ENDIF
-  ENDIF
   !   There might be other variables in the input file which describe
   !   partial computation of the dynamical matrix. Read them here
   !

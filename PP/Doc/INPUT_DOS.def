@@ -21,9 +21,9 @@ input_description -distribution {Quantum ESPRESSO} -package PWscf -program dos.x
     namelist DOS {
 
 	var prefix -type CHARACTER {
-	    default { 'pwscf' }
+	    default { 'pwscf' } 
 	    info {
-		prefix of input file produced by pw.x
+		prefix of input file produced by pw.x   
 		(wavefunctions are not needed)
 	    }
 	}
@@ -32,10 +32,9 @@ input_description -distribution {Quantum ESPRESSO} -package PWscf -program dos.x
             info {
 		directory containing the input data, i.e. the same as in pw.x
 	    }
-            default -kind conditional {
-                case -test {ESPRESSO_TMPDIR is set} { from_environment }
-                case { './' }
-            }
+            default {
+                      value of the @tt ESPRESSO_TMPDIR environment variable if set;
+                      current directory ('./') otherwise }
         }
  
         var bz_sum -type CHARACTER {
@@ -61,74 +60,53 @@ input_description -distribution {Quantum ESPRESSO} -package PWscf -program dos.x
                     see M. Kawamura, PRB 89, 094515 (2014).
                 }
               }
-              default { '' }
-              info {
-                  By default this is set to 'smearing' if degauss is given
-                  in input; otherwise the method is read from the xml data file.
-              }
+              default { 'smearing' if degauss is given in input; 
+                         options read from the xml data file otherwise. }  
                }
 
-	var ngauss -type INTEGER {
+	var ngauss -type INTEGER {       
 	    default { 0 }
 	    status { optional }
-	    options {
-		info {
-		    Type of gaussian broadening.
-		}
+	    info {
+		Type of gaussian broadening: 
 
-		opt -val 0 {
-		    Simple Gaussian.
-		}
-
-		opt -val 1 {
-		    Methfessel-Paxton of order 1.
-		}
-
-		opt -val -1 {
-		    "cold smearing" (Marzari-Vanderbilt-DeVita-Payne).
-		}
-
-		opt -val -99 {
-		    Fermi-Dirac function.
-		}
+		    =  0  Simple Gaussian (default)
+		
+		    =  1  Methfessel-Paxton of order 1
+		    
+		    = -1  "cold smearing" (Marzari-Vanderbilt-DeVita-Payne)
+		    
+		    =-99  Fermi-Dirac function
 	    }
 	}
 
-	var degauss -type REAL {
-	    default { 0.0 }
-	    dimensionality { energy }
-	    units { Ry }
+	var degauss -type REAL {       
 	    info {
 		gaussian broadening, Ry (not eV!)
 		(see below)
 	    }
 	}
-
+	
 	vargroup -type REAL {
 	    var Emin
-	    var Emax
-	    default -kind computed { internal }
-	    dimensionality { energy }
-	    units { eV }
+	    var Emax    
+	    default { band extrema }
 	    info {
-		min, max energy for DOS plot. If unspecified, the
+		min, max energy (eV) for DOS plot. If unspecified, the
                 lower and/or upper band value, plus/minus 3 times the
                 value of the gaussian smearing if present, will be used.
-
+                
 	    }
 	}
-
-	var DeltaE -type REAL {
-	    default { 0.01 }
-	    dimensionality { energy }
-	    units { eV }
+	
+	var DeltaE -type REAL {       
 	    info {
-		energy grid step
+		energy grid step (eV)
 	    }
 	}
 
 	var fildos -type CHARACTER {
-	    default -kind expr { @ref prefix // '.dos' }
+	    default { '@ref prefix.dos' }
 	    info {
 		output file containing DOS(E)
 	    }

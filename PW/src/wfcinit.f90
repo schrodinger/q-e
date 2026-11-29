@@ -1,5 +1,5 @@
 !
-! Copyright (C) 2001-2025 Quantum ESPRESSO Foundation
+! Copyright (C) 2001-2022 Quantum ESPRESSO group
 ! This file is distributed under the terms of the
 ! GNU General Public License. See the file `License'
 ! in the root directory of the present distribution,
@@ -15,7 +15,7 @@ SUBROUTINE wfcinit()
   !
   USE io_global,            ONLY : stdout, ionode, ionode_id
   USE ions_base,            ONLY : nat, ityp
-  USE basis,                ONLY : natomwfc
+  USE basis,                ONLY : natomwfc, swfcatom
   USE upf_ions,             ONLY : n_atom_wfc
   USE starting_scf,         ONLY : starting_wfc
   USE bp,                   ONLY : lelfield
@@ -62,18 +62,14 @@ SUBROUTINE wfcinit()
      IF ( lda_plus_u ) CALL errore ( 'wfcinit', 'incompatible options', 1 )
      nwordatwfc= npwx*natomwfc*npol
      CALL open_buffer( iunsat, 'satwfc', nwordatwfc, io_level, exst )
+     ALLOCATE( swfcatom(npwx*npol,natomwfc) )
      CALL orthoatwfc ( use_wannier )
      !
   ELSE IF ( lda_plus_u .AND. ( Hubbard_projectors.NE.'pseudo') ) THEN
      !
      ! nwfcU is computed in init_hubbard
      ALLOCATE( wfcU(npwx*npol,nwfcU) )
-     !$acc enter data create(wfcU)
-     IF (io_level>=1) THEN
-        CALL orthoUwfc(.TRUE.)
-     ELSE
-        CALL orthoUwfc(.FALSE.)
-     ENDIF
+     CALL orthoUwfc(.FALSE.)
      !
   END IF
   !
@@ -207,10 +203,8 @@ SUBROUTINE wfcinit()
      !
      ! ... Needed for DFT+U
      !
-     IF ( nks > 1 .AND. lda_plus_u .AND. (Hubbard_projectors.NE.'pseudo') ) THEN
+     IF ( nks > 1 .AND. lda_plus_u .AND. (Hubbard_projectors .NE. 'pseudo') ) &
         CALL get_buffer( wfcU, nwordwfcU, iunhub, ik )
-        !$acc update device(wfcU)
-     END IF
      !
      ! DFT+U+V: calculate the phase factor at a given k point
      !
@@ -223,7 +217,6 @@ SUBROUTINE wfcinit()
      ! ... write  starting wavefunctions to file
      !
      IF ( nks > 1 .OR. (io_level > 1) .OR. lelfield ) THEN
-        !$acc update self(evc)
         CALL save_buffer ( evc, nwordwfc, iunwfc, ik )
      END IF
      !
@@ -279,6 +272,7 @@ SUBROUTINE init_wfc ( ik )
   INTEGER :: rnd_idx, ngk_ik
   REAL(DP) :: rr1, rr2, arg, xk_1, xk_2, xk_3
   REAL(DP), ALLOCATABLE :: etatom(:) ! atomic eigenvalues
+  !$acc declare device_resident(etatom)
   !
   COMPLEX(DP), ALLOCATABLE :: wfcatom(:,:,:) ! atomic wfcs for initialization
   !
@@ -423,7 +417,6 @@ SUBROUTINE init_wfc ( ik )
   ! ... Diagonalize the Hamiltonian on the basis of atomic wfcs
   !
   ALLOCATE( etatom( n_starting_wfc ) )
-  !$acc enter data create(etatom)
   !
   ! ... Allocate space for <beta|psi>
   !
@@ -441,7 +434,14 @@ SUBROUTINE init_wfc ( ik )
   !
   IF ( xclib_dft_is('hybrid') .and. lscf  ) CALL stop_exx()
   CALL start_clock( 'wfcinit:wfcrot' ); !write(*,*) 'start wfcinit:wfcrot' ; FLUSH(6)
-  CALL rotate_wfc ( npwx, ngk(ik), n_starting_wfc, gstart, nbnd, wfcatom, npol, okvan, evc, etatom )
+  IF(use_gpu) THEN
+    !$acc host_data use_device(etatom,evc)
+    CALL rotate_wfc_gpu ( npwx, ngk_ik, n_starting_wfc, gstart, nbnd, wfcatom, npol, okvan, evc, etatom )
+    !$acc end host_data
+    !$acc update self(evc)
+  ELSE
+    CALL rotate_wfc ( npwx, ngk(ik), n_starting_wfc, gstart, nbnd, wfcatom, npol, okvan, evc, etatom )
+  END IF
   CALL stop_clock( 'wfcinit:wfcrot' ); !write(*,*) 'stop wfcinit:wfcrot' ; FLUSH(6)
   !
   lelfield = lelfield_save
@@ -455,7 +455,6 @@ SUBROUTINE init_wfc ( ik )
   !
   CALL deallocate_bec_type_acc ( becp )
   !
-  !$acc exit data delete(etatom)
   DEALLOCATE( etatom )
   !$acc end data
   DEALLOCATE( wfcatom )
@@ -465,10 +464,10 @@ SUBROUTINE init_wfc ( ik )
 END SUBROUTINE init_wfc
 !
 !----------------------------------------------------------------------------
-SUBROUTINE aceinit0( nbndsize )
+SUBROUTINE aceinit0()
   !----------------------------------------------------------------------------
   !
-  ! ... This routine reads the ACE potential for non-scf and TDDFPT calculations.
+  ! ... This routine reads the ACE potential from files in non-scf calculations
   !
   USE io_global,            ONLY : stdout
   USE klist,                ONLY : nks, nkstot
@@ -482,11 +481,6 @@ SUBROUTINE aceinit0( nbndsize )
   USE wvfct,                ONLY : npwx
   !
   IMPLICIT NONE
-  !
-  INTEGER, INTENT(IN) :: nbndsize
-  ! the number of bands used for xi allocation:
-  !     - in non-scf is user defined, and set to nbnd (see init_run)
-  !     - in TDDFPT is set to the nbndproj value read from XML (from prior SCF/non-SCF ground state, see lr_exx_alloc)
   !
   INTEGER :: ierr
   INTEGER :: ik
@@ -504,9 +498,9 @@ SUBROUTINE aceinit0( nbndsize )
     !
     Call start_exx()
     !
-    IF (.NOT. ALLOCATED(xi)) ALLOCATE( xi(npwx*npol,nbndsize,nkstot) )
+    IF (.NOT. ALLOCATED(xi)) ALLOCATE( xi(npwx*npol,nbnd,nkstot) )
 #if defined (__CUDA)
-    IF (.NOT. ALLOCATED(xi_d)) ALLOCATE( xi_d(npwx*npol,nbndsize) )
+    IF (.NOT. ALLOCATED(xi_d)) ALLOCATE( xi_d(npwx*npol,nbnd) )
 #endif
     !
     xi=(0.0d0, 0.0d0)

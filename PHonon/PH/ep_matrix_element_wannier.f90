@@ -219,7 +219,7 @@ SUBROUTINE ep_matrix_element_wannier()
       dvscfins = (0.0_DP,0.0_DP)
 
       do ipol = 1, 3
-        CALL davcio_drho ( dvscfins(1,1,ipol),  lrdrho, iudrho,  ipol,  -1 )
+        CALL davcio_drho ( dvscfins(:,:,ipol),  lrdrho, iudrho,  ipol,  -1 )
         call dv_of_drho ( dvscfins(:,:,ipol))
       end do
 
@@ -488,7 +488,8 @@ SUBROUTINE elphsum_wannier(q_index)
     CALL smallgq (xq, at, bg, s, nsym, irgq, nsymq, irotmq, &
       minus_qloc, gi, gimq)
 
-    call sgam_lr (at, bg, nsym, s, irt, tau, rtauloc, nat)
+    sym(1:nsym)=.true.
+    call sgam_ph (at, bg, nsym, s, irt, tau, rtauloc, nat, sym)
     call star_q(xq, at, bg, nsym , s , invs , nq, sxq, &
       isq, imq, .FALSE. )
 
@@ -585,6 +586,7 @@ SUBROUTINE elphel_refolded (npe, imode0, dvscfins)
     ios
 
   COMPLEX(DP) , ALLOCATABLE :: elphmat (:,:,:),aux_psi(:,:)
+  COMPLEX(DP), EXTERNAL :: zdotc
   INTEGER, EXTERNAL :: find_free_unit
   !
   allocate (evq(npol*npwx,nbnd))
@@ -671,14 +673,13 @@ SUBROUTINE elphel_refolded (npe, imode0, dvscfins)
       !
       ! calculate elphmat(j,i)=<psi_{k+q,j}|dvscf_q*psi_{k,i}> for this pertur
       !
-      !FIXME use zgemm like in elphon.f90 lines 562-:-570 ... or remove duplication is useless 
       DO ibnd =elph_nbnd_min, elph_nbnd_max
         DO jbnd = elph_nbnd_min, elph_nbnd_max
-        elphmat (jbnd, ibnd, ipert) = dot_product( evq (1:npwq_refolded, jbnd), &
-                                                               dvpsi (1:npwq_refolded, ibnd)) 
+          elphmat (jbnd, ibnd, ipert) = zdotc (npwq_refolded, evq (1, jbnd), 1, &
+            dvpsi (1, ibnd), 1)
           IF (noncolin) &
             elphmat (jbnd, ibnd, ipert) = elphmat (jbnd, ibnd, ipert)+ &
-            dot_product (evq(npwx+1:npwx+npwq_refolded,jbnd), dvpsi(npwx+1:npwq_refolded,ibnd)) 
+            zdotc (npwq_refolded, evq(npwx+1,jbnd),1,dvpsi(npwx+1,ibnd), 1)
         ENDDO
       ENDDO
     ENDDO
@@ -971,7 +972,7 @@ SUBROUTINE readmat_findq (iudyn, ibrav, celldm, nat, ntyp, ityp, omega, &
   COMPLEX(DP) :: dynr_c(3,3,nat,nat)
 
   CHARACTER(len=80) :: line
-  CHARACTER(len=6)  :: atm
+  CHARACTER(len=3)  :: atm
   INTEGER :: nt, na, nb, naa, nbb, nu, mu, i, j
   LOGICAL :: lfound
 
@@ -1186,7 +1187,8 @@ subroutine symm_dump()
   CALL smallgq (xq, at, bg, s, nsym, irgq, nsymq, irotmq, &
     minus_qloc, gi, gimq)
 
-  call sgam_lr (at, bg, nsym, s, irt, tau, rtauloc, nat)
+  sym(1:nsym)=.true.
+  call sgam_ph (at, bg, nsym, s, irt, tau, rtauloc, nat, sym)
   call star_q(xq, at, bg, nsym , s , invs , nq, sxq, &
     isq, imq, .FALSE. )
 

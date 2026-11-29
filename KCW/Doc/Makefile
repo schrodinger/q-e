@@ -25,6 +25,9 @@ INPUT_kcw.html: %.html: %.def input_xx.xsl
 	$(HELPDOC) $<
 INPUT_kcw.txt: %.txt: %.def input_xx.xsl
 	$(HELPDOC) $<
+INPUT_kcw.xml: %.xml: %.def input_xx.xsl
+	$(HELPDOC) $<
+
 
 link_on_main_doc:
 	-( cd ../../Doc ; ln -fs ../KCW/Doc/INPUT_kcw.html . ; \

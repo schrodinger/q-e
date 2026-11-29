@@ -22,7 +22,7 @@ SUBROUTINE hinit1()
   USE lsda_mod,            ONLY : nspin
   USE noncollin_module,    ONLY : report
   USE scf,                 ONLY : vrs, vltot, v, kedtau
-  USE control_flags,       ONLY : tqr, use_gpu, io_level
+  USE control_flags,       ONLY : tqr, use_gpu
   USE realus,              ONLY : generate_qpointlist, betapointlist, &
                                   init_realspace_vars, real_space
   USE wannier_new,         ONLY : use_wannier
@@ -32,8 +32,8 @@ SUBROUTINE hinit1()
   USE paw_onecenter,       ONLY : paw_potential
   USE paw_symmetry,        ONLY : paw_symmetrize_ddd
   USE dfunct,              ONLY : newd
-  USE exx_base,            ONLY : exx_bgrp_type, EXX_BGRP_PAIRS
-  USE exx_bp,              ONLY : coulomb_fac, coulomb_done
+  USE dfunct_gpum,         ONLY : newd_gpu
+  USE exx_base,            ONLY : coulomb_fac, coulomb_done
   !
   USE ener,                ONLY : esol, vsol
   USE rism_module,         ONLY : lrism, rism_update_pos, rism_calc3d
@@ -123,27 +123,20 @@ SUBROUTINE hinit1()
      CALL PAW_symmetrize_ddd( ddd_paw )
   ENDIF
   ! 
-  CALL newd()
+  IF (.not. use_gpu) CALL newd()
+  IF (      use_gpu) CALL newd_gpu()
   !
   ! ... and recalculate the products of the S with the atomic wfcs used 
   ! ... in DFT+Hubbard calculations
   !
-  IF ( lda_plus_u  ) THEN
-     IF (io_level>=1) THEN
-        CALL orthoUwfc(.TRUE.)
-     ELSE
-        CALL orthoUwfc(.FALSE.)
-     ENDIF
-  ENDIF
+  IF ( lda_plus_u  ) CALL orthoUwfc(.FALSE.)
   IF ( use_wannier ) CALL orthoatwfc( .TRUE. )
   !
   ! ... The following line forces recalculation of terms used by EXX
   ! ... It is actually needed only in case of variable-cell calculations
   ! FIXME: array coulomb_fac may take a large amount of memory: worth it? 
   !
-  IF (exx_bgrp_type .eq. EXX_BGRP_PAIRS ) THEN
-     IF ( ALLOCATED(coulomb_fac) ) DEALLOCATE (coulomb_fac, coulomb_done)
-  END IF
+  IF ( ALLOCATED(coulomb_fac) ) DEALLOCATE (coulomb_fac, coulomb_done)
   !
   RETURN
   !
