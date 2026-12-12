@@ -52,6 +52,8 @@ SUBROUTINE dnsq_bare
   USE wavefunctions, ONLY : evc  
   USE mp_images,     ONLY : intra_image_comm
   USE uspp_init,        ONLY : init_us_2
+  USE control_ph,    ONLY : trans
+  USE partial,       ONLY : zeu_todo_only, nat_todo, atomo
   !
   IMPLICIT NONE
   !
@@ -59,7 +61,9 @@ SUBROUTINE dnsq_bare
   !
   INTEGER :: i, j, k, icart, ios, is, na, nt, l, ih,        &
              ibeta, n, ihubst, ihubst1, ihubst2, nah, m, m1, m2,  &
-             ibnd, ldim, npw, npwq, ik, ikk, ikq, iundnsbare
+             ibnd, ldim, npw, npwq, ik, ikk, ikq, iundnsbare, na_l, nat_l
+  INTEGER, ALLOCATABLE :: atomo_l(:)
+  ! displaced atoms: the atoms to do and their symmetry images
   COMPLEX(DP), ALLOCATABLE :: dqsphi(:,:), dmqsphi(:,:), dwfcatom_(:) 
   LOGICAL :: exst
   ! 
@@ -127,7 +131,17 @@ SUBROUTINE dnsq_bare
      !
      WRITE(stdout,'(/5x,"Calculating the dnsbare matrix...")')
      dnsbare = (0.d0, 0.d0)
-     ! 
+     !
+     ! zeu: atoms of the computed irreps; phonons need all (dynmat_hub_bare)
+     !
+     IF (zeu_todo_only .AND. .NOT. trans) THEN
+        nat_l = nat_todo
+        atomo_l = atomo(1:nat_todo)
+     ELSE
+        nat_l = nat
+        atomo_l = [(na, na = 1, nat)]
+     ENDIF
+     !
      DO ik = 1, nksq
         !
         ikk = ikks(ik)
@@ -176,11 +190,13 @@ SUBROUTINE dnsq_bare
         !
         CALL get_buffer (swfcatomk, nwordwfcU, iuatswfc, ikk)      
         !
-        DO na = 1, nat
-           ! 
-           DO icart = 1, 3 
-              ! 
-              dqsphi  = (0.d0, 0.d0)  
+        DO na_l = 1, nat_l
+           !
+           na = atomo_l(na_l)
+           !
+           DO icart = 1, 3
+              !
+              dqsphi  = (0.d0, 0.d0)
               dmqsphi = (0.d0, 0.d0)
               !
               DO nah = 1, nat
@@ -268,6 +284,8 @@ SUBROUTINE dnsq_bare
         ENDDO ! na
         !
      ENDDO ! ik
+     !
+     DEALLOCATE (atomo_l)
      !
      CALL mp_sum (dnsbare, inter_pool_comm)
      !

@@ -73,6 +73,7 @@ SUBROUTINE summarize_zeu()
 
   USE efield_mod,   ONLY : zstareu
   USE control_ph,   ONLY : done_zeu
+  USE partial,      ONLY : zeu_todo_only
 
   IMPLICIT NONE
   INTEGER :: jpol, na,i
@@ -105,6 +106,9 @@ SUBROUTINE summarize_zeu()
   WRITE( stdout, '(/,10x,"Effective charges Sum: Mean:",f15.5)') zstarmeansum
   WRITE( stdout, '(6x,3f15.5)')  (zstarsum (:, jpol), &
        jpol = 1, 3)
+  ! the sum rule needs Z* of all atoms, the others are zero, see zstar_eu
+  IF (zeu_todo_only) RETURN
+  !
   DO na = 1, nat
      zstarmean(na)=zstarmean(na)-zstarmeansum/nat
   ENDDO

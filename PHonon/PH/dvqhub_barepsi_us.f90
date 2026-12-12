@@ -40,6 +40,7 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
   !! Modified by I. Timrov (01.10.2018).
   !                 
   USE kinds,         ONLY : DP
+  USE constants,     ONLY : eps12
   USE io_global,     ONLY : stdout, ionode
   USE io_files,      ONLY : nwordwfcU
   USE ions_base,     ONLY : nat, ityp, ntyp => nsp
@@ -77,7 +78,7 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
              ihubst, ihubst1, ihubst2, nah, m, m1, m2, ibnd, op_spin, &
              ikk, ikq, npw, npwq, ibeta
   COMPLEX(DP), ALLOCATABLE :: aux1(:), aux2(:), aux3(:), aux4(:), aux5(:), &
-                              dqsphi(:,:), dmqsphi(:,:), dvqi(:,:), dvqhbar(:,:,:,:), &
+                              dqsphi(:,:), dmqsphi(:,:), dvqi(:,:), &
                               vkb_(:,:), dwfcatom_(:)
   !  
   ALLOCATE (proj1(nbnd,nwfcU))
@@ -90,7 +91,6 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
   ALLOCATE (dqsphi(npwx,nwfcU))
   ALLOCATE (dmqsphi(npwx,nwfcU))
   ALLOCATE (dvqi(npwx,nbnd))
-  ALLOCATE (dvqhbar(npwx,nbnd,3,nat))
   ALLOCATE (vkb_(npwx,nkb))
   ALLOCATE (dwfcatom_(npwx))
   !
@@ -159,14 +159,19 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
   !
   CALL get_buffer (swfcatomk, nwordwfcU, iuatswfc, ikk)
   IF (.NOT.lgamma) CALL get_buffer (swfcatomkpq, nwordwfcU, iuatswfc, ikq)
-  ! 
-  dvqhbar = (0.d0, 0.d0)
   !
   DO na = 1, nat
      !
-     DO icart = 1, 3 
-        !  
-        dqsphi  = (0.d0, 0.d0)   
+     mu = 3 * (na - 1)
+     !
+     ! dvqi enters dvpsi times uact, skip atoms not moving as in dvqpsi_us_only
+     IF (abs (uact (mu+1)) + abs (uact (mu+2)) + abs (uact (mu+3)) <= eps12) CYCLE
+     !
+     DO icart = 1, 3
+        !
+        IF (abs (uact (mu+icart)) <= eps12) CYCLE
+        !
+        dqsphi  = (0.d0, 0.d0)
         dmqsphi = (0.d0, 0.d0)
         !
         DO nah = 1, nat
@@ -284,9 +289,10 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
               ! effU = Hubbard_U - Hubbard_J0
               !
               dvqi = dvqi * effU(nt)
-              ! 
-              DO ig = 1, npwq
-                 dvqhbar(ig,:,icart,na) = dvqhbar(ig,:,icart,na) + dvqi(ig,:)
+              !
+              DO ibnd = 1, nbnd
+                 dvpsi(1:npwq,ibnd) = dvpsi(1:npwq,ibnd) + &
+                                      dvqi(1:npwq,ibnd) * uact(mu+icart)
               ENDDO
               ! 
            ENDIF
@@ -331,9 +337,10 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
               ENDDO ! ibnd
               !
               dvqi = dvqi * Hubbard_J0(nt)
-              !   
-              DO ig = 1, npwq
-                 dvqhbar(ig,:,icart,na) = dvqhbar(ig,:,icart,na) + dvqi(ig,:)
+              !
+              DO ibnd = 1, nbnd
+                 dvpsi(1:npwq,ibnd) = dvpsi(1:npwq,ibnd) + &
+                                      dvqi(1:npwq,ibnd) * uact(mu+icart)
               ENDDO
               !
            ENDIF
@@ -343,31 +350,6 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
      ENDDO ! icart
      ! 
   ENDDO ! na
-  ! 
-  ! Compute the displacement along the pattern uact (for each band).
-  ! The result is stored in aux1.
-  !
-  DO ibnd = 1, nbnd    
-     !   
-     aux1 = (0.d0, 0.d0)
-     !
-     DO na = 1, nat
-        mu = 3 * (na - 1)
-        ! Here is the basis transformation from cartesian to pattern uact
-        DO icart = 1, 3 
-           DO ig = 1, npwq
-              aux1(ig) = aux1(ig) + dvqhbar(ig,ibnd,icart,na) * uact(mu+icart) 
-           ENDDO
-        ENDDO
-     ENDDO
-     !
-     ! Add the result to dvpsi
-     !
-     DO ig = 1, npwq
-        dvpsi(ig,ibnd) = dvpsi(ig,ibnd) + aux1(ig)
-     ENDDO
-     !
-  ENDDO
   !
   use_bgrp_in_hpsi = save_flag
   !
@@ -381,7 +363,6 @@ SUBROUTINE dvqhub_barepsi_us (ik, uact)
   DEALLOCATE (dqsphi)
   DEALLOCATE (dmqsphi)
   DEALLOCATE (dvqi)
-  DEALLOCATE (dvqhbar)
   DEALLOCATE (vkb_)
   DEALLOCATE (dwfcatom_) 
   !

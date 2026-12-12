@@ -154,7 +154,8 @@ subroutine RamanIR (nat, omega, w2, z, zstar, eps0, dchi_dtau)
   !             dchi_dtau = derivatives of chi wrt atomic displacement
   !                         (units: A^2)
  USE kinds, ONLY: DP
- USE constants, ONLY : fpi, BOHR_RADIUS_ANGS, RY_TO_THZ, RY_TO_CMM1, amu_ry
+ USE constants, ONLY : fpi, BOHR_RADIUS_ANGS, RY_TO_THZ, RY_TO_CMM1, amu_ry, &
+                       eps8
  implicit none
  ! input
  integer, intent(in) :: nat
@@ -166,7 +167,7 @@ subroutine RamanIR (nat, omega, w2, z, zstar, eps0, dchi_dtau)
  logical noraman
  real(DP), allocatable :: infrared(:), raman(:,:,:)
  real(DP):: polar(3), cm1thz, freq, irfac
- real(DP):: cmfac, alpha, beta2
+ real(DP):: cmfac, alpha, beta2, denom, depol
  !
  !
  cm1thz = RY_TO_THZ/RY_TO_CMM1
@@ -261,10 +262,16 @@ subroutine RamanIR (nat, omega, w2, z, zstar, eps0, dchi_dtau)
                  (raman(1,1,nu) - raman(3,3,nu))**2 + &
                  (raman(2,2,nu) - raman(3,3,nu))**2 + 6.d0 * &
           (raman(1,2,nu)**2 + raman(1,3,nu)**2 + raman(2,3,nu)**2) )/2.d0
+       denom = 45.d0*alpha**2 + 4.0d0*beta2
+       ! depolarization ratio is 0/0 for Raman-inactive modes
+       if (denom > eps8) then
+          depol = 3.d0*beta2/denom
+       else
+          depol = 0.d0
+       end if
        write (6,'(i5,f10.2,2f10.4,f15.4,f10.4)') &
             nu, freq, freq*cm1thz, infrared(nu), &
-            (45.d0*alpha**2 + 7.0d0*beta2)*amu_ry, &
-             3.d0*beta2/(45.d0*alpha**2 + 4.0d0*beta2)
+            (45.d0*alpha**2 + 7.0d0*beta2)*amu_ry, depol
     end if
  end do
  !
