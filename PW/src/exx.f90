@@ -2698,8 +2698,9 @@ end associate
     TYPE(bec_type) :: becpsi
     REAL(DP) :: exxenergy,  energy
     INTEGER :: npw, ibnd, ik
-    COMPLEX(DP) :: vxpsi(npwx*npol,nbnd), psi(npwx*npol,nbnd)
+    COMPLEX(DP), ALLOCATABLE :: vxpsi(:,:), psi(:,:)
     !
+    ALLOCATE( vxpsi(npwx*npol,nbnd), psi(npwx*npol,nbnd) )
     exxenergy = 0._DP
     !
     CALL start_clock( 'exxenergy' )
@@ -2748,6 +2749,7 @@ end associate
     CALL mp_sum( energy, intra_egrp_comm )
     CALL mp_sum( energy, inter_pool_comm )
     IF (okvan)  CALL deallocate_bec_type( becpsi )
+    DEALLOCATE( vxpsi, psi )
     !
     exxenergy = energy
     !

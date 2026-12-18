@@ -522,14 +522,17 @@ SUBROUTINE electrons_scf ( printout, exxen )
   ! ... external functions
   !
   REAL(DP), EXTERNAL :: ewald, get_clock
-  REAL(DP) :: etot_cmp_paw(nat,2,2)
+  REAL(DP), ALLOCATABLE :: etot_cmp_paw(:,:,:)
   ! 
   REAL(DP), ALLOCATABLE :: taupbc(:,:)
   !! atomic positions centered around r=0 - for grimme-d3
-  INTEGER:: atnum(1:nat), na
+  INTEGER, ALLOCATABLE :: atnum(:)
+  INTEGER :: na
   !! auxiliary variables for grimme-d3
   LOGICAL :: lhb
   !! if .TRUE. then background states are present (DFT+U)
+  !
+  ALLOCATE( etot_cmp_paw(nat,2,2), atnum(nat) )
   !
   lhb = .FALSE.
   IF ( lda_plus_u )  THEN
@@ -1210,6 +1213,7 @@ SUBROUTINE electrons_scf ( printout, exxen )
   !
   IF ( output_drho /= ' ' ) CALL remove_atomic_rho()
   call destroy_scf_type ( rhoin )
+  DEALLOCATE( etot_cmp_paw, atnum )
   CALL stop_clock( 'electrons' )
   !
   RETURN

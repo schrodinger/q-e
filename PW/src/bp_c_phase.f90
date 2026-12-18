@@ -189,15 +189,15 @@ SUBROUTINE c_phase
 
 !  --- Internal definitions ---
    INTEGER :: i
-   INTEGER :: igk1(npwx)
-   INTEGER :: igk0(npwx)
+   INTEGER, ALLOCATABLE :: igk1(:)
+   INTEGER, ALLOCATABLE :: igk0(:)
    INTEGER :: ig
    INTEGER :: ind1
    INTEGER :: info
    INTEGER :: is
    INTEGER :: istring
    INTEGER :: iv
-   INTEGER :: ivpt(nbnd)
+   INTEGER, ALLOCATABLE :: ivpt(:)
    INTEGER :: j
    INTEGER :: jkb
    INTEGER :: jkb_bp
@@ -218,7 +218,7 @@ SUBROUTINE c_phase
    INTEGER :: mod_elec_dw
    INTEGER :: mod_elec_tot
    INTEGER :: mod_elec_up
-   INTEGER :: mod_ion(nat)
+   INTEGER, ALLOCATABLE :: mod_ion(:)
    INTEGER :: mod_ion_tot
    INTEGER :: mod_tot
    INTEGER :: n1
@@ -229,8 +229,8 @@ SUBROUTINE c_phase
    INTEGER :: ng
    INTEGER :: nhjkb
    INTEGER :: nhjkbm
-   INTEGER :: nkbtona(nkb)
-   INTEGER :: nkbtonh(nkb)
+   INTEGER, ALLOCATABLE :: nkbtona(:)
+   INTEGER, ALLOCATABLE :: nkbtonh(:)
    INTEGER :: nkort
    INTEGER :: np
    INTEGER :: npw1
@@ -259,7 +259,7 @@ SUBROUTINE c_phase
    REAL(DP) :: pdl_elec_dw
    REAL(DP) :: pdl_elec_tot
    REAL(DP) :: pdl_elec_up
-   REAL(DP) :: pdl_ion(nat)
+   REAL(DP), ALLOCATABLE :: pdl_ion(:)
    REAL(DP) :: pdl_ion_tot
    REAL(DP) :: phidw
    REAL(DP) :: phiup
@@ -275,18 +275,21 @@ SUBROUTINE c_phase
    COMPLEX(DP) , ALLOCATABLE :: cphik(:)
    COMPLEX(DP) :: det
    COMPLEX(DP) :: dtheta
-   COMPLEX(DP) :: mat(nbnd,nbnd)
+   COMPLEX(DP), ALLOCATABLE :: mat(:,:)
    COMPLEX(DP) :: pref
    COMPLEX(DP), ALLOCATABLE :: psi(:,:)
    COMPLEX(DP), ALLOCATABLE :: q_dk_so(:,:,:,:)
-   COMPLEX(DP) :: q_dk(nhm,nhm,ntyp)
-   COMPLEX(DP) :: struc(nat)
+   COMPLEX(DP), ALLOCATABLE :: q_dk(:,:,:)
+   COMPLEX(DP), ALLOCATABLE :: struc(:)
    COMPLEX(DP) :: theta0
    COMPLEX(DP) :: zeta
 
 !  -------------------------------------------------------------------------   !
 !                               INITIALIZATIONS
 !  -------------------------------------------------------------------------   !
+   ALLOCATE (igk1(npwx), igk0(npwx), ivpt(nbnd), mod_ion(nat))
+   ALLOCATE (nkbtona(nkb), nkbtonh(nkb), pdl_ion(nat))
+   ALLOCATE (mat(nbnd,nbnd), q_dk(nhm,nhm,ntyp), struc(nat))
    ALLOCATE (psi(npwx*npol,nbnd))
    ALLOCATE (aux(ngm*npol))
    ALLOCATE (aux0(ngm*npol))
@@ -983,6 +986,9 @@ SUBROUTINE c_phase
    DEALLOCATE(aux)
    DEALLOCATE(aux0)
    DEALLOCATE(psi)
+   DEALLOCATE(igk1, igk0, ivpt, mod_ion)
+   DEALLOCATE(nkbtona, nkbtonh, pdl_ion)
+   DEALLOCATE(mat, q_dk, struc)
    IF (l_para) THEN
       DEALLOCATE ( aux_g )
    ELSE

@@ -61,7 +61,8 @@ SUBROUTINE dynmat_us()
   ! auxiliary variable
   ! the true weight of a K point
 
-  COMPLEX(DP) :: work, dynwrk (3 * nat, 3 * nat), fact
+  COMPLEX(DP) :: work, fact
+  COMPLEX(DP), ALLOCATABLE :: dynwrk (:,:)
   ! work space
   TYPE (bec_type) :: gammap(3,3)
   COMPLEX(DP), ALLOCATABLE :: rhog (:), aux1 (:,:), work1 (:), &
@@ -72,6 +73,7 @@ SUBROUTINE dynmat_us()
   ! work space
 
   CALL start_clock ('dynmat_us')
+  ALLOCATE (dynwrk (3 * nat, 3 * nat))
   ALLOCATE (rhog  ( dfftp%nnr))
   ALLOCATE (work1 ( npwx))
   ALLOCATE (work2 ( npwx))
@@ -268,6 +270,7 @@ SUBROUTINE dynmat_us()
   DEALLOCATE (work2)
   DEALLOCATE (work1)
   DEALLOCATE (rhog)
+  DEALLOCATE (dynwrk)
 
   CALL stop_clock ('dynmat_us')
   RETURN

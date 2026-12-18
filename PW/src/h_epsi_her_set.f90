@@ -49,13 +49,13 @@ SUBROUTINE h_epsi_her_set( pdir, e_field )
   !
    COMPLEX(DP), ALLOCATABLE  :: evct(:,:) !for temporary wavefunctios
    INTEGER :: i, ipol
-   INTEGER :: igk1(npwx)
-   INTEGER :: igk0(npwx)
+   INTEGER, ALLOCATABLE :: igk1(:)
+   INTEGER, ALLOCATABLE :: igk0(:)
    INTEGER :: ig
    INTEGER :: info
    INTEGER :: is
    INTEGER :: iv
-   INTEGER :: ivpt(nbnd)
+   INTEGER, ALLOCATABLE :: ivpt(:)
    INTEGER :: j
    INTEGER :: jkb
    INTEGER :: jkb_bp
@@ -74,8 +74,8 @@ SUBROUTINE h_epsi_her_set( pdir, e_field )
    INTEGER :: ng
    INTEGER :: nhjkb
    INTEGER :: nhjkbm
-   INTEGER :: nkbtona(nkb)
-   INTEGER :: nkbtonh(nkb)
+   INTEGER, ALLOCATABLE :: nkbtona(:)
+   INTEGER, ALLOCATABLE :: nkbtonh(:)
    INTEGER :: np
    INTEGER :: npw1
    INTEGER :: npw0
@@ -100,17 +100,17 @@ SUBROUTINE h_epsi_her_set( pdir, e_field )
    COMPLEX(DP), ALLOCATABLE :: aux0_2(:), aux0vec(:,:), aux1vec(:,:)
    !
    COMPLEX(DP) :: cdet(2)
-   COMPLEX(DP) :: cdwork(nbnd)
+   COMPLEX(DP), ALLOCATABLE :: cdwork(:)
    COMPLEX(DP), ALLOCATABLE :: mat(:,:)
    COMPLEX(DP) :: pref
-   COMPLEX(DP) :: q_dk(nhm,nhm,ntyp)
-   COMPLEX(DP) :: q_dkp(nhm,nhm,ntyp)!to store the terms T^dagger e^(iGx) T
-   COMPLEX(DP) :: struc(nat)
+   COMPLEX(DP), ALLOCATABLE :: q_dk(:,:,:)
+   COMPLEX(DP), ALLOCATABLE :: q_dkp(:,:,:)!to store the terms T^dagger e^(iGx) T
+   COMPLEX(DP), ALLOCATABLE :: struc(:)
    !
    COMPLEX(DP) :: sca,sca1
-   COMPLEX(DP) :: ps(nkb,nbnd*npol)
-   COMPLEX(DP) :: matbig(nks,nbnd,nbnd)
-   INTEGER :: mdone(nks)
+   COMPLEX(DP), ALLOCATABLE :: ps(:,:)
+   COMPLEX(DP), ALLOCATABLE :: matbig(:,:,:)
+   INTEGER, ALLOCATABLE :: mdone(:)
    INTEGER :: ijkb0, ibnd, jh, ih, ikb, ik, ikk
    !
    LOGICAL, ALLOCATABLE :: l_cal(:) ! flag for empty/occupied states
@@ -133,6 +133,10 @@ SUBROUTINE h_epsi_her_set( pdir, e_field )
    IF(ABS(e_field)<eps) RETURN
    !
    CALL start_clock('h_epsi_set')
+   !
+   ALLOCATE( igk1(npwx), igk0(npwx), ivpt(nbnd), nkbtona(nkb), nkbtonh(nkb) )
+   ALLOCATE( cdwork(nbnd), q_dk(nhm,nhm,ntyp), q_dkp(nhm,nhm,ntyp), struc(nat) )
+   ALLOCATE( ps(nkb,nbnd*npol), matbig(nks,nbnd,nbnd), mdone(nks) )
    !
    !
    IF (okvan) THEN
@@ -1437,6 +1441,9 @@ SUBROUTINE h_epsi_her_set( pdir, e_field )
    IF (okvan .AND. lspinorb) DEALLOCATE( q_dk_so  )
    IF (okvan .AND. lspinorb) DEALLOCATE( q_dkp_so )
    DEALLOCATE( mat )
+   DEALLOCATE( igk1, igk0, ivpt, nkbtona, nkbtonh )
+   DEALLOCATE( cdwork, q_dk, q_dkp, struc )
+   DEALLOCATE( ps, matbig, mdone )
    !
    CALL stop_clock( 'h_epsi_set' )
    !
