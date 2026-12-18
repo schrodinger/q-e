@@ -152,7 +152,8 @@ SUBROUTINE write_dfile_star(descr, source, nsym, xq, u, nq, sxq, isq, s, &
   CHARACTER(LEN=256) :: dfile_rot_name
   COMPLEX(DP) :: phase_xq
   INTEGER     :: ipol,iq,index0,nar
-  INTEGER     :: ichosen_sym(48), ftau(3,nsym) , s_scaled(3,3,nsym)
+  INTEGER     :: ichosen_sym(48)
+  INTEGER, ALLOCATABLE :: ftau(:,:), s_scaled(:,:,:)
   COMPLEX(DP), ALLOCATABLE :: phase_sxq(:)
   ! fake vars for cartesian "patterns"
   TYPE(rotated_pattern_repr) :: rpat
@@ -160,6 +161,7 @@ SUBROUTINE write_dfile_star(descr, source, nsym, xq, u, nq, sxq, isq, s, &
   CHARACTER(len=256),EXTERNAL :: trimcheck
   !
   IF ( .not. descr%open ) RETURN
+  ALLOCATE( ftau(3,nsym), s_scaled(3,3,nsym) )
   IF (descr%ext(1:5) /= 'auto:') descr%ext = 'auto:'//descr%ext
   !
 !  IF(nsym==1) &
@@ -427,6 +429,7 @@ SUBROUTINE write_dfile_star(descr, source, nsym, xq, u, nq, sxq, isq, s, &
   !
   CALL mp_barrier(intra_image_comm)
   !search_sym = search_sym_input
+  DEALLOCATE( ftau, s_scaled )
   !
   RETURN
   !----------------------------------------------------------------------------

@@ -85,14 +85,14 @@ SUBROUTINE forces_us_efield( forces_bp, pdir, e_field )
    ! ... local variables
    !
    INTEGER :: i, ik
-   INTEGER :: igk1(npwx)
-   INTEGER :: igk0(npwx)
+   INTEGER, ALLOCATABLE :: igk1(:)
+   INTEGER, ALLOCATABLE :: igk0(:)
    INTEGER :: ig
    INTEGER :: info
    INTEGER :: is
    INTEGER :: istring
    INTEGER :: iv
-   INTEGER :: ivpt(nbnd)
+   INTEGER, ALLOCATABLE :: ivpt(:)
    INTEGER :: j
    INTEGER :: jkb
    INTEGER :: jkb_bp
@@ -116,8 +116,8 @@ SUBROUTINE forces_us_efield( forces_bp, pdir, e_field )
    INTEGER :: ng
    INTEGER :: nhjkb
    INTEGER :: nhjkbm
-   INTEGER :: nkbtona(nkb)
-   INTEGER :: nkbtonh(nkb)
+   INTEGER, ALLOCATABLE :: nkbtona(:)
+   INTEGER, ALLOCATABLE :: nkbtonh(:)
    INTEGER :: nkort
    INTEGER :: np
    INTEGER :: npw1
@@ -146,11 +146,11 @@ SUBROUTINE forces_us_efield( forces_bp, pdir, e_field )
    COMPLEX(dp) :: det
    COMPLEX(dp), ALLOCATABLE :: mat(:,:)
    COMPLEX(dp) :: cdet(2)
-   COMPLEX(dp) :: cdwork(nbnd)
+   COMPLEX(dp), ALLOCATABLE :: cdwork(:)
    !
    COMPLEX(dp) :: pref
-   COMPLEX(dp) :: q_dk(nhm,nhm,ntyp)
-   COMPLEX(dp) :: struc(nat),struc_r(3,nat)
+   COMPLEX(dp), ALLOCATABLE :: q_dk(:,:,:)
+   COMPLEX(dp), ALLOCATABLE :: struc(:),struc_r(:,:)
    COMPLEX(dp) :: zeta
    !
    COMPLEX(dp), ALLOCATABLE :: psi(:,:)
@@ -167,7 +167,7 @@ SUBROUTINE forces_us_efield( forces_bp, pdir, e_field )
    COMPLEX(kind=DP), ALLOCATABLE :: aux_g(:),aux_g_mpi(:,:),aux_proc(:,:),aux_rcv(:,:)
    COMPLEX(DP), ALLOCATABLE :: dbecp0(:,:,:), dbecp_bp(:,:,:),vkb1(:,:)
    INTEGER :: ipol
-   COMPLEX(DP) :: forces_tmp(3,nat)
+   COMPLEX(DP), ALLOCATABLE :: forces_tmp(:,:)
    REAL(DP) :: fact
    TYPE(bec_type) :: becp0, becp_bp
    INTEGER :: nspin_eff
@@ -187,6 +187,9 @@ SUBROUTINE forces_us_efield( forces_bp, pdir, e_field )
    !  -------------------------------------------------------------------------   !
    !
    ALLOCATE( ind_g(nproc) )
+   ALLOCATE( igk1(npwx), igk0(npwx), ivpt(nbnd), nkbtona(nkb), nkbtonh(nkb) )
+   ALLOCATE( cdwork(nbnd), q_dk(nhm,nhm,ntyp), struc(nat), struc_r(3,nat) )
+   ALLOCATE( forces_tmp(3,nat) )
    !
    nspin_eff = nspin
    IF (noncolin) THEN
@@ -891,6 +894,9 @@ SUBROUTINE forces_us_efield( forces_bp, pdir, e_field )
    DEALLOCATE( dbecp0, dbecp0_ord, dbecp_bp, dbecp_bp_ord )
    !
    DEALLOCATE( ind_g )
+   DEALLOCATE( igk1, igk0, ivpt, nkbtona, nkbtonh )
+   DEALLOCATE( cdwork, q_dk, struc, struc_r )
+   DEALLOCATE( forces_tmp )
    !
 END SUBROUTINE forces_us_efield
 !

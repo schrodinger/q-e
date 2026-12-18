@@ -57,14 +57,14 @@ SUBROUTINE c_phase_field( el_pola, ion_pola, fact_pola, pdir )
    !  ... local variables
    !
    INTEGER :: i, ik
-   INTEGER :: igk1(npwx)
-   INTEGER :: igk0(npwx)
+   INTEGER, ALLOCATABLE :: igk1(:)
+   INTEGER, ALLOCATABLE :: igk0(:)
    INTEGER :: ig
    INTEGER :: info
    INTEGER :: is
    INTEGER :: istring
    INTEGER :: iv
-   INTEGER :: ivpt(nbnd)
+   INTEGER, ALLOCATABLE :: ivpt(:)
    INTEGER :: j
    INTEGER :: jkb
    INTEGER :: jkb_bp
@@ -88,8 +88,8 @@ SUBROUTINE c_phase_field( el_pola, ion_pola, fact_pola, pdir )
    INTEGER :: ng
    INTEGER :: nhjkb
    INTEGER :: nhjkbm
-   INTEGER :: nkbtona(nkb)
-   INTEGER :: nkbtonh(nkb)
+   INTEGER, ALLOCATABLE :: nkbtona(:)
+   INTEGER, ALLOCATABLE :: nkbtonh(:)
    INTEGER :: nkort
    INTEGER :: np
    INTEGER :: npw1
@@ -120,10 +120,10 @@ SUBROUTINE c_phase_field( el_pola, ion_pola, fact_pola, pdir )
    COMPLEX(DP), ALLOCATABLE :: aux0_2(:,:)
    COMPLEX(DP), ALLOCATABLE :: cphik(:)
    COMPLEX(DP) :: det
-   COMPLEX(DP) :: mat(nbnd,nbnd)
+   COMPLEX(DP), ALLOCATABLE :: mat(:,:)
    COMPLEX(DP) :: pref
-   COMPLEX(DP) :: q_dk(nhm,nhm,ntyp)
-   COMPLEX(DP) :: struc(nat)
+   COMPLEX(DP), ALLOCATABLE :: q_dk(:,:,:)
+   COMPLEX(DP), ALLOCATABLE :: struc(:)
    COMPLEX(DP) :: zeta
    !
    COMPLEX(DP), ALLOCATABLE :: psi(:,:)
@@ -165,6 +165,8 @@ SUBROUTINE c_phase_field( el_pola, ion_pola, fact_pola, pdir )
          iun_name='3'
    END SELECT
    !
+   ALLOCATE( igk1(npwx), igk0(npwx), ivpt(nbnd), nkbtona(nkb), nkbtonh(nkb) )
+   ALLOCATE( mat(nbnd,nbnd), q_dk(nhm,nhm,ntyp), struc(nat) )
    ALLOCATE( psi1(npol*npwx,nbnd) )
    ALLOCATE( psi(npol*npwx,nbnd)  )
    ALLOCATE( aux(ngm,nbnd)  )
@@ -657,6 +659,8 @@ SUBROUTINE c_phase_field( el_pola, ion_pola, fact_pola, pdir )
    DEALLOCATE( psi   )
    DEALLOCATE( psi1  )
    DEALLOCATE( zetas )
+   DEALLOCATE( igk1, igk0, ivpt, nkbtona, nkbtonh )
+   DEALLOCATE( mat, q_dk, struc )
    IF (ALLOCATED(aux_2) ) DEALLOCATE( aux_2  )
    IF (ALLOCATED(aux0_2)) DEALLOCATE( aux0_2 )
    !

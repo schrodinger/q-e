@@ -468,8 +468,9 @@ MODULE exx
     TYPE(bec_type) :: becpsi
     REAL(DP) :: exxenergy,  energy
     INTEGER :: npw, ibnd, ik
-    COMPLEX(DP) :: vxpsi(npwx*npol,nbnd), psi(npwx*npol,nbnd)
+    COMPLEX(DP), ALLOCATABLE :: vxpsi(:,:), psi(:,:)
     !
+    ALLOCATE( vxpsi(npwx*npol,nbnd), psi(npwx*npol,nbnd) )
     exxenergy = 0._DP
     !
     IF (okvan) CALL allocate_bec_type( nkb, nbnd, becpsi )
@@ -528,6 +529,7 @@ MODULE exx
     END IF
     CALL mp_sum( energy, inter_pool_comm )
     IF (okvan)  CALL deallocate_bec_type( becpsi )
+    DEALLOCATE( vxpsi, psi )
     !
     exxenergy = energy
     !

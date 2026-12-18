@@ -54,11 +54,11 @@ SUBROUTINE h_epsi_her_apply( lda, n, nbande, psi, hpsi, pdir, e_field )
   ! ... local variables
   !
   COMPLEX(DP), ALLOCATABLE  :: evct(:,:) !temporary array
-  COMPLEX(DP) :: ps(nkb,nbnd*npol)
+  COMPLEX(DP), ALLOCATABLE :: ps(:,:)
   !
   TYPE(bec_type) :: becp0
-  INTEGER :: nkbtona(nkb)
-  INTEGER :: nkbtonh(nkb)
+  INTEGER, ALLOCATABLE :: nkbtona(:)
+  INTEGER, ALLOCATABLE :: nkbtonh(:)
   COMPLEX(DP) :: sca, sca1, pref
   INTEGER :: npw, nb,mb, jkb, nhjkb, na, np, nhjkbm,jkb1,i,j,iv
   INTEGER :: jkb_bp,nt,ig, ijkb0,ibnd,jh,ih,ikb
@@ -73,6 +73,7 @@ SUBROUTINE h_epsi_her_apply( lda, n, nbande, psi, hpsi, pdir, e_field )
   CALL start_clock( 'h_epsi_apply' )
   !
   ALLOCATE( evct(npwx*npol,nbnd) )
+  ALLOCATE( ps(nkb,nbnd*npol), nkbtona(nkb), nkbtonh(nkb) )
   CALL allocate_bec_type( nkb, nbnd, becp0 )
   npw = ngk(ik) 
   IF (okvan) THEN
@@ -265,6 +266,7 @@ SUBROUTINE h_epsi_her_apply( lda, n, nbande, psi, hpsi, pdir, e_field )
   ENDIF
   !
   DEALLOCATE( evct )
+  DEALLOCATE( ps, nkbtona, nkbtonh )
   !
   CALL deallocate_bec_type( becp0 )
   !

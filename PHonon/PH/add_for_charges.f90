@@ -65,12 +65,12 @@ SUBROUTINE add_for_charges (ik, uact)
   COMPLEX(DP), ALLOCATABLE :: ps1_nc (:,:,:), ps2_nc (:,:,:,:)
   ! temporary arrays for optimization
   COMPLEX(DP) :: temp_ps1, temp_ps2
-  COMPLEX(DP) :: temp_ps1_nc(npol), temp_ps2_nc(npol)
-  COMPLEX(DP) :: ps2_col(nbnd)
+  COMPLEX(DP), ALLOCATABLE :: temp_ps1_nc(:), temp_ps2_nc(:)
+  COMPLEX(DP), ALLOCATABLE :: ps2_col(:)
   ! small buffers for loop optimization (allocated once with max size)
-  COMPLEX(DP) :: alphapp_buf_nc(nhm, npol), bedp_buf_nc(nhm, npol)
-  COMPLEX(DP) :: alphapp_buf_k(nhm), bedp_buf_k(nhm)
-  COMPLEX(DP) :: qq_so_buf(nhm, npol*npol), qq_nt_buf(nhm)
+  COMPLEX(DP), ALLOCATABLE :: alphapp_buf_nc(:,:), bedp_buf_nc(:,:)
+  COMPLEX(DP), ALLOCATABLE :: alphapp_buf_k(:), bedp_buf_k(:)
+  COMPLEX(DP), ALLOCATABLE :: qq_so_buf(:,:), qq_nt_buf(:)
   ! the scalar product
   ! the scalar product
   ! a mesh space for psi
@@ -80,6 +80,10 @@ SUBROUTINE add_for_charges (ik, uact)
   LOGICAL :: ok
   ! used to save time
 
+  ALLOCATE (temp_ps1_nc(npol), temp_ps2_nc(npol), ps2_col(nbnd))
+  ALLOCATE (alphapp_buf_nc(nhm, npol), bedp_buf_nc(nhm, npol))
+  ALLOCATE (alphapp_buf_k(nhm), bedp_buf_k(nhm))
+  ALLOCATE (qq_so_buf(nhm, npol*npol), qq_nt_buf(nhm))
   ALLOCATE (aux ( npwx))
   ALLOCATE (aux1( npwx*npol, nbnd))
   CALL allocate_bec_type(nkb,nbnd,bedp)
@@ -297,6 +301,9 @@ SUBROUTINE add_for_charges (ik, uact)
   ELSE
      DEALLOCATE (ps2)
   END IF
+  DEALLOCATE (temp_ps1_nc, temp_ps2_nc, ps2_col)
+  DEALLOCATE (alphapp_buf_nc, bedp_buf_nc, alphapp_buf_k, bedp_buf_k)
+  DEALLOCATE (qq_so_buf, qq_nt_buf)
 !
 !    Now dvpsi contains dS/du applied to dpsi, i.e. (dS/du) P_c x |psi>
 !
