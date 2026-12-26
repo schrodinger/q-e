@@ -60,7 +60,6 @@ SUBROUTINE run_pwscf( exit_status )
   USE qexsd_module,         ONLY : qexsd_set_status
   USE xc_lib,               ONLY : xclib_dft_is, stop_exx, exx_is_active
   USE beef,                 ONLY : beef_energies
-  USE ldaU,                 ONLY : lda_plus_u
   USE add_dmft_occ,         ONLY : dmft
   USE extffield,            ONLY : init_extffield, close_extffield
   USE input_parameters,     ONLY : nextffield
@@ -293,10 +292,6 @@ SUBROUTINE run_pwscf( exit_status )
            !
            CALL reset_gvectors( )
            !
-           ! ... read atomic occupations for DFT+U(+V)
-           !
-           IF ( lda_plus_u ) CALL read_ns()
-           !
         ELSE IF ( ions_status == 2 ) THEN
            !
            ! ... check whether nonzero magnetization is real
@@ -384,7 +379,9 @@ SUBROUTINE reset_gvectors( )
   USE fft_base,   ONLY : dfftp
   USE fft_base,   ONLY : dffts
   USE xc_lib,     ONLY : xclib_dft_is
-  ! 
+  USE ldaU,       ONLY : lda_plus_u
+  USE control_flags, ONLY : io_level
+  !
   IMPLICIT NONE
   !
   ! ... get magnetic moments from previous run before charge is deleted
@@ -409,6 +406,11 @@ SUBROUTINE reset_gvectors( )
   ! ... re-set and re-initialize EXX-related stuff
   !
   IF ( xclib_dft_is('hybrid') ) CALL reset_exx( )
+  !
+  ! ... DFT+U(+V): init_run set atomic occupations, restore the last scf ones
+  ! ... (occup.txt is not written for disk_io = 'minimal' or 'none')
+  !
+  IF ( lda_plus_u .AND. io_level > -2 ) CALL read_ns()
   !
 END SUBROUTINE reset_gvectors
 !
